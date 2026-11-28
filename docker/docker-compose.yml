@@ -1,0 +1,205 @@
+version: "3.8"
+
+services:
+  # MLflow Tracking Server
+  mlflow:
+    image: python:3.10-slim
+    container_name: mlops-mlflow
+    command: >
+      bash -c "pip install mlflow psycopg2-binary &&
+               mlflow server
+               --host 0.0.0.0
+               --port 5000
+               --backend-store-uri sqlite:////app/mlflow/mlflow.db
+               --default-artifact-root /app/mlartifacts"
+    ports:
+      - "5000:5000"
+    volumes:
+      - mlflow_data:/app/mlflow
+      - ./mlartifacts:/app/mlartifacts
+    environment:
+      - MLFLOW_TRACKING_URI=http://localhost:5000
+    healthcheck:
+      # python:3.10-slim has no curl; use urllib instead
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:5000/health')"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 60s
+    networks:
+      - mlops-network
+
+  # Model Serving API
+  api:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+      target: production
+    container_name: mlops-api
+    ports:
+      - "8000:8000"
+    volumes:
+      - ../models:/app/models:ro
+      - ../configs:/app/configs:ro
+    environment:
+      - MLFLOW__TRACKING_URI=http://mlflow:5000
+      - CONFIG_PATH=/app/configs/config.yaml
+    depends_on:
+      mlflow:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    networks:
+      - mlops-network
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+        reservations:
+          memory: 512M
+
+  # Airflow Scheduler
+  airflow-scheduler:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+      target: airflow
+    container_name: mlops-airflow-scheduler
+    command: airflow scheduler
+    ports:
+      - "8080:8080"
+    volumes:
+      - ../src:/app/src
+      - ../configs:/app/configs
+      - ../logs:/app/airflow/logs
+      - ../models:/app/models
+      - ../data:/app/data
+    environment:
+      - AIRFLOW_HOME=/app/airflow
+      - AIRFLOW__CORE__EXECUTOR=SequentialExecutor
+      - AIRFLOW__CORE__SQL_ALCHEMY_CONN=sqlite:///airflow.db
+      - AIRFLOW__CORE__LOAD_EXAMPLES=False
+      - AIRFLOW__CORE__DAGS_FOLDER=/app/src/pipeline
+      - AIRFLOW__WEBSERVER__EXPOSE_CONFIG=True
+      - MLFLOW__TRACKING_URI=http://mlflow:5000
+      - CONFIG_PATH=/app/configs/config.yaml
+    depends_on:
+      mlflow:
+        condition: service_healthy
+    networks:
+      - mlops-network
+
+  # Airflow Webserver
+  airflow-webserver:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+      target: airflow
+    container_name: mlops-airflow-webserver
+    command: airflow webserver
+    ports:
+      - "8081:8080"
+    volumes:
+      - ../src:/app/src
+      - ../configs:/app/configs
+      - ../logs:/app/airflow/logs
+      - ../models:/app/models
+      - ../data:/app/data
+    environment:
+      - AIRFLOW_HOME=/app/airflow
+      - AIRFLOW__CORE__EXECUTOR=SequentialExecutor
+      - AIRFLOW__CORE__SQL_ALCHEMY_CONN=sqlite:///airflow.db
+      - AIRFLOW__CORE__LOAD_EXAMPLES=False
+      - AIRFLOW__CORE__DAGS_FOLDER=/app/src/pipeline
+      - AIRFLOW__WEBSERVER__EXPOSE_CONFIG=True
+      - MLFLOW__TRACKING_URI=http://mlflow:5000
+      - CONFIG_PATH=/app/configs/config.yaml
+    depends_on:
+      - airflow-scheduler
+    networks:
+      - mlops-network
+
+  # Prometheus
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: mlops-prometheus
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml
+      - prometheus_data:/prometheus
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+      - '--web.console.libraries=/usr/share/prometheus/console_libraries'
+      - '--web.console.templates=/usr/share/prometheus/consoles'
+    networks:
+      - mlops-network
+
+  # Grafana
+  grafana:
+    image: grafana/grafana:latest
+    container_name: mlops-grafana
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./grafana/dashboards:/etc/grafana/provisioning/dashboards
+      - ./grafana/datasources:/etc/grafana/provisioning/datasources
+      - grafana_data:/var/lib/grafana
+    environment:
+      - GF_SECURITY_ADMIN_USER=admin
+      - GF_SECURITY_ADMIN_PASSWORD=admin
+      - GF_USERS_ALLOW_SIGN_UP=false
+    depends_on:
+      - prometheus
+    networks:
+      - mlops-network
+
+  # PostgreSQL for Airflow (production)
+  postgres:
+    image: postgres:15-alpine
+    container_name: mlops-postgres
+    environment:
+      - POSTGRES_USER=airflow
+      - POSTGRES_PASSWORD=airflow
+      - POSTGRES_DB=airflow
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+    networks:
+      - mlops-network
+    profiles:
+      - production
+
+  # MinIO for S3-compatible storage (DVC remote)
+  minio:
+    image: minio/minio:latest
+    container_name: mlops-minio
+    command: server /data --console-address ":9001"
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - minio_data:/data
+    environment:
+      - MINIO_ROOT_USER=minioadmin
+      - MINIO_ROOT_PASSWORD=minioadmin
+    networks:
+      - mlops-network
+    profiles:
+      - production
+
+volumes:
+  mlflow_data:
+  prometheus_data:
+  grafana_data:
+  postgres_data:
+  minio_data:
+
+networks:
+  mlops-network:
+    driver: bridge

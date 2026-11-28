@@ -1,0 +1,33 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: []
+
+rule_files: []
+
+scrape_configs:
+  - job_name: "prometheus"
+    static_configs:
+      - targets: ["localhost:9090"]
+
+  - job_name: "mlops-api"
+    static_configs:
+      - targets: ["api:8000"]
+    metrics_path: "/metrics"
+
+  # NOTE: MLflow and Airflow do not expose Prometheus metrics as configured.
+  # Wire up exporters before enabling these targets.
+
+  # - job_name: "mlflow"
+  #   static_configs:
+  #     - targets: ["mlflow:5000"]
+  #   metrics_path: "/metrics"
+
+  # - job_name: "airflow"
+  #   static_configs:
+  #     - targets: ["airflow-webserver:8080", "airflow-scheduler:8080"]
+  #   metrics_path: "/admin/metrics"

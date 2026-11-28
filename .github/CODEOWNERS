@@ -1,0 +1,38 @@
+# Code Owners for MLOps Retraining Pipeline
+# These users/teams will be automatically requested for review on PRs
+
+# Global owners
+* @mlops-team
+
+# Configuration
+/configs/ @mlops-team @data-engineers
+
+# Data pipeline
+/src/data/ @data-engineers @ml-engineers
+
+# Feature engineering
+/src/features/ @ml-engineers
+
+# Model training & evaluation
+/src/models/ @ml-engineers @mlops-team
+
+# Monitoring
+/src/monitoring/ @mlops-team @data-engineers
+
+# Pipeline orchestration
+/src/pipeline/ @mlops-team @platform-team
+
+# Model serving
+/src/serving/ @mlops-team @platform-team
+
+# Docker
+/docker/ @platform-team @mlops-team
+
+# CI/CD
+/.github/workflows/ @platform-team @mlops-team
+
+# Tests
+/tests/ @ml-engineers @mlops-team
+
+# Documentation
+README.md @mlops-team

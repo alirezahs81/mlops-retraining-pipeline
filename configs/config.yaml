@@ -1,0 +1,115 @@
+# Main Configuration for MLOps Retraining Pipeline
+
+# Project Info
+project:
+  name: "mlops-retraining-pipeline"
+  version: "0.1.0"
+  description: "Automated ML Model Retraining Pipeline"
+
+# Data Configuration
+data:
+  raw_path: "data/raw"
+  processed_path: "data/processed"
+  external_path: "data/external"
+  target_column: "target"
+  test_size: 0.2
+  random_state: 42
+  drift_threshold: 0.1  # PSI threshold for data drift
+
+# Model Configuration
+model:
+  name: "xgboost_classifier"
+  version: "1.0.0"
+  task_type: "classification"  # classification/regression
+  metrics:
+    - "accuracy"
+    - "f1"
+    - "roc_auc"
+    - "precision"
+    - "recall"
+  hyperparameters:
+    n_estimators: 100
+    max_depth: 6
+    learning_rate: 0.1
+    subsample: 0.8
+    colsample_bytree: 0.8
+    random_state: 42
+    n_jobs: -1
+
+# MLflow Configuration
+mlflow:
+  tracking_uri: "sqlite:///mlflow.db"
+  artifact_uri: "mlartifacts"
+  experiment_name: "retraining_pipeline"
+  model_name: "production_model"
+  registered_model_name: "xgboost_classifier_prod"
+
+# DVC Configuration
+dvc:
+  remote_name: "myremote"
+  remote_url: "s3://my-bucket/mlops-data"  # Change to your remote
+
+# Airflow Configuration
+airflow:
+  dag_id: "ml_retraining_pipeline"
+  schedule_interval: "@daily"  # Cron expression or @daily, @hourly, etc.
+  start_date: "2024-01-01"
+  catchup: false
+  max_active_runs: 1
+  default_args:
+    owner: "mlops-team"
+    retries: 1
+    retry_delay_minutes: 5
+    email_on_failure: false
+    email_on_retry: false
+
+# Evidently (Drift Detection) Configuration
+evidently:
+  reference_dataset: "data/processed/train.parquet"
+  current_dataset: "data/processed/new_data.parquet"
+  report_path: "reports/drift_report.html"
+  dashboard_path: "reports/drift_dashboard.html"
+  drift_share_threshold: 0.5  # Share of drifted features to trigger retraining
+
+# Model Serving Configuration
+serving:
+  host: "0.0.0.0"
+  port: 8000
+  model_path: "models/latest_model.joblib"
+  workers: 4
+  timeout: 30
+
+# Monitoring Configuration
+monitoring:
+  prometheus_port: 9090
+  metrics_prefix: "mlops_"
+  log_level: "INFO"
+
+# Retraining Triggers
+retraining:
+  triggers:
+    - type: "schedule"
+      config:
+        cron: "0 2 * * *"  # Daily at 2 AM
+    - type: "data_drift"
+      config:
+        threshold: 0.3
+    - type: "performance_drop"
+      config:
+        metric: "f1"
+        threshold: 0.05  # 5% drop from baseline
+    - type: "manual"
+      config: {}
+
+# Notification Configuration (optional)
+notifications:
+  slack:
+    enabled: false
+    webhook_url: ""
+  email:
+    enabled: false
+    smtp_server: ""
+    smtp_port: 587
+    username: ""
+    password: ""
+    recipients: []
