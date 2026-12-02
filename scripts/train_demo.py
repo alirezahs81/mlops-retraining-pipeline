@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 
 from src.config import load_config
 from src.data.ingestion import DataIngestion
@@ -11,6 +12,12 @@ from src.models.trainer import ModelTrainer
 
 def main() -> None:
     config = load_config("configs/config.yaml")
+    # load_config constructs Settings from YAML, so apply the standard MLflow
+    # environment override explicitly for this one-shot container entrypoint.
+    tracking_uri = os.environ.get("MLFLOW_TRACKING_URI")
+    if tracking_uri:
+        config.mlflow.tracking_uri = tracking_uri
+
     ingestion = DataIngestion(config.data)
     X_train, X_test, y_train, y_test = ingestion.run_ingestion_pipeline("credit-g")
 
