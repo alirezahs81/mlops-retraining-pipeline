@@ -41,11 +41,15 @@ class FeatureEngineer:
 
     def identify_feature_types(self, df: pd.DataFrame) -> Tuple[List[str], List[str]]:
         """Automatically identify numeric and categorical features."""
-        # Exclude target column
         feature_cols = [c for c in df.columns if c != self.target_column]
 
         numeric = df[feature_cols].select_dtypes(include=[np.number]).columns.tolist()
-        categorical = df[feature_cols].select_dtypes(include=["object", "category"]).columns.tolist()
+        # Include both legacy 'object' and pandas 2/3 'string' dtypes explicitly
+        categorical = (
+            df[feature_cols]
+            .select_dtypes(include=["object", "category", "string"])
+            .columns.tolist()
+        )
 
         self.numeric_features = numeric
         self.categorical_features = categorical
@@ -87,7 +91,6 @@ class FeatureEngineer:
         self.build_preprocessor()
         self.preprocessor.fit(X)
 
-        # Fit label encoder for target if classification
         if self.model_config.task_type == "classification" and y is not None:
             self.label_encoder = LabelEncoder()
             self.label_encoder.fit(y)
@@ -147,7 +150,7 @@ class FeatureEngineer:
         """Transform target variable."""
         if self.label_encoder is not None:
             return self.label_encoder.transform(y)
-        return y.values
+        return y.values if hasattr(y, "values") else y
 
     def inverse_transform_target(self, y: np.ndarray) -> np.ndarray:
         """Inverse transform target variable."""
@@ -168,7 +171,6 @@ class CustomFeatureTransformer(BaseEstimator, TransformerMixin):
     def transform(self, X: pd.DataFrame) -> pd.DataFrame:
         X_new = X.copy()
 
-        # Example custom features - customize for your domain
         if "ratio" in self.features_to_create:
             numeric_cols = X_new.select_dtypes(include=[np.number]).columns
             if len(numeric_cols) >= 2:
@@ -181,7 +183,7 @@ class CustomFeatureTransformer(BaseEstimator, TransformerMixin):
 
         if "polynomial" in self.features_to_create:
             numeric_cols = X_new.select_dtypes(include=[np.number]).columns
-            for col in numeric_cols[:3]:  # Limit to first 3 to avoid explosion
+            for col in numeric_cols[:3]:
                 X_new[f"{col}_squared"] = X_new[col] ** 2
 
         return X_new
