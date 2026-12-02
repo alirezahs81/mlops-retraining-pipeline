@@ -1,12 +1,13 @@
 """
 Pipeline task callables shared by Airflow DAG and local runner.
-No Airflow imports here.
+No hard Airflow dependency (Variable import is optional).
 """
 from __future__ import annotations
 
 from datetime import datetime
 from typing import Any, Dict
 import json
+import os
 
 DEFAULT_CONFIG = {
     "dataset_name": "credit-g",
@@ -18,6 +19,9 @@ DEFAULT_CONFIG = {
     "auto_promote_to_production": False,
     "notification_webhook": "",
     "min_f1_for_validation": 0.5,
+    # Serving endpoint used by deploy to hot-reload the model
+    "serving_base_url": os.environ.get("SERVING_BASE_URL", "http://localhost:8000"),
+    "reload_timeout_seconds": 10,
 }
 
 
@@ -291,10 +295,34 @@ def task_validate_model(**context) -> Dict[str, Any]:
     return result
 
 
+def _reload_serving_api(base_url: str, timeout: float = 10.0) -> Dict[str, Any]:
+    """POST /model/reload on the serving API; non-fatal if API is down."""
+    import urllib.error
+    import urllib.request
+
+    url = base_url.rstrip("/") + "/model/reload"
+    req = urllib.request.Request(url, data=b"", method="POST")
+    req.add_header("Content-Type", "application/json")
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            body = resp.read().decode("utf-8", errors="replace")
+            return {
+                "reload_ok": 200 <= resp.status < 300,
+                "status_code": resp.status,
+                "body": body,
+            }
+    except urllib.error.HTTPError as e:
+        return {"reload_ok": False, "status_code": e.code, "error": str(e)}
+    except Exception as e:
+        return {"reload_ok": False, "status_code": None, "error": str(e)}
+
+
 def task_deploy_model(**context) -> Dict[str, Any]:
+    """Ensure artifacts exist and hot-reload the serving API when reachable."""
     from pathlib import Path
     from src.config import get_settings
 
+    config = load_pipeline_config()
     ti = context["ti"]
     retrain_result = ti.xcom_pull(task_ids="retrain_model") or {}
     validate_result = ti.xcom_pull(task_ids="validate_model") or {}
@@ -307,14 +335,29 @@ def task_deploy_model(**context) -> Dict[str, Any]:
     if not model_path.exists():
         raise FileNotFoundError(f"Serving artifact missing: {model_path}")
 
+    base_url = config.get("serving_base_url") or f"http://localhost:{settings.serving.port}"
+    timeout = float(config.get("reload_timeout_seconds", 10))
+
+    reload_info = _reload_serving_api(base_url, timeout=timeout)
+    if reload_info.get("reload_ok"):
+        print(f"Serving API reloaded at {base_url}: {reload_info.get('body')}")
+    else:
+        print(
+            f"Serving API reload skipped/failed at {base_url}: "
+            f"{reload_info.get('error') or reload_info.get('status_code')} "
+            f"(artifacts are on disk; start API or re-run make reload-api)"
+        )
+
     result = {
         "deployed": True,
         "model_version": retrain_result.get("model_version"),
         "run_id": retrain_result.get("run_id"),
         "deployment_time": datetime.now().isoformat(),
-        "endpoint": f"http://localhost:{settings.serving.port}",
+        "endpoint": base_url,
         "model_path": str(model_path),
         "metadata_path": str(meta_path) if meta_path.exists() else None,
+        "api_reloaded": bool(reload_info.get("reload_ok")),
+        "reload": reload_info,
     }
     print(f"Deployment: {result}")
     return result
@@ -339,6 +382,7 @@ def task_notify(**context) -> Dict[str, Any]:
                 "performance_drop": perf_result.get("performance_drop"),
                 "retrained": retrain_result.get("success"),
                 "deployed": deploy_result.get("deployed"),
+                "api_reloaded": deploy_result.get("api_reloaded"),
             },
         }
         try:

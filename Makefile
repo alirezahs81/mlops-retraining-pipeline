@@ -1,7 +1,8 @@
 # MLOps Retraining Pipeline - Makefile
 
 .PHONY: help install install-dev test test-unit test-integration lint format type-check clean \
-	docker-build docker-core docker-full docker-down docker-logs demo train api smoke
+	docker-build docker-core docker-full docker-down docker-logs demo train api smoke \
+	pipeline reload-api
 
 help:
 	@echo "MLOps Retraining Pipeline"
@@ -10,20 +11,18 @@ help:
 	@echo "  install / install-dev"
 	@echo ""
 	@echo "Train & Serve:"
-	@echo "  train          Train model locally (writes models/latest_model.joblib + metadata.json)"
+	@echo "  train          Train model locally (models/ + metadata.json)"
+	@echo "  pipeline       Full local pipeline (force retrain + deploy/reload)"
 	@echo "  api            Start FastAPI locally"
-	@echo "  smoke          Hit /health and /predict (BASE_URL optional)"
-	@echo "  demo           train + core Docker stack + smoke"
+	@echo "  reload-api     POST /model/reload on running API"
+	@echo "  smoke          Health + predict smoke test"
+	@echo "  demo           train + docker-core + reload + smoke"
 	@echo ""
 	@echo "Docker:"
-	@echo "  docker-build   Build serving image"
-	@echo "  docker-core    Up core stack (api, mlflow, prometheus, grafana)"
-	@echo "  docker-full    Up full stack (+ Airflow)"
-	@echo "  docker-down    Stop all"
-	@echo "  docker-logs    Tail logs"
+	@echo "  docker-core / docker-full / docker-down / docker-logs"
 	@echo ""
 	@echo "Quality:"
-	@echo "  test / test-unit / test-integration / lint / format"
+	@echo "  test / test-unit / test-integration"
 
 # ===========================================
 # Setup
@@ -49,14 +48,28 @@ Xtr,Xte,ytr,yte=ing.run_ingestion_pipeline('credit-g'); \
 r=ModelTrainer(config).train(Xtr,ytr,Xte,yte,run_name='makefile_train'); \
 print('run_id=', r['run_id']); print('val=', r.get('val_metrics')); print('metadata=', r.get('metadata',{}).get('model_name'))"
 
+# Full task graph without Airflow (writes models/ and tries API reload)
+pipeline:
+	mkdir -p models data/raw data/processed reports
+	python scripts/run_pipeline.py --force-retrain
+
 api:
 	python -m uvicorn src.serving.api:app --host 0.0.0.0 --port 8000
+
+reload-api:
+	@echo "Reloading model on $${SERVING_BASE_URL:-http://localhost:8000} ..."
+	@curl -sf -X POST "$${SERVING_BASE_URL:-http://localhost:8000}/model/reload" \
+		-H "Content-Type: application/json" | (command -v python3 >/dev/null && python3 -m json.tool || cat)
+	@echo ""
 
 smoke:
 	bash scripts/smoke_api.sh $${BASE_URL:-http://localhost:8000}
 
-# Train then bring up the lightweight core stack and smoke-test
+# Train, start core stack, hot-reload API with new artifacts, smoke-test
 demo: train docker-core
+	@echo ""
+	@echo "Reloading API with freshly trained model..."
+	@$(MAKE) reload-api || echo "reload-api failed (API may still be starting)"
 	@echo ""
 	@echo "Running API smoke test..."
 	@bash scripts/smoke_api.sh http://localhost:8000 || true
@@ -93,7 +106,8 @@ type-check:
 # Docker
 # ===========================================
 docker-build:
-	docker compose -f docker/docker-compose.yml --profile core build\n
+	docker compose -f docker/docker-compose.yml --profile core build
+
 docker-core:
 	mkdir -p models logs data/raw data/processed
 	docker compose -f docker/docker-compose.yml --profile core up -d --build
