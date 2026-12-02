@@ -7,7 +7,7 @@ services:
   mlflow:
     image: python:3.10-slim
     container_name: mlops-mlflow
-    profiles: ["core", "full"]
+    profiles: ["core", "full", "training"]
     command: >
       bash -c "pip install --quiet mlflow &&
                mlflow server
@@ -96,6 +96,32 @@ services:
       - GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH=/var/lib/grafana/dashboards/mlops-api.json
     depends_on:
       - prometheus
+    networks:
+      - mlops-network
+
+  # -------------------------------------------------------------------------
+  # One-shot demo trainer (profile: training). It shares host artifacts with
+  # the API and waits until the MLflow tracking server is healthy.
+  # -------------------------------------------------------------------------
+
+  trainer:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+      target: training
+    container_name: mlops-trainer
+    profiles: ["training"]
+    command: ["python", "scripts/train_demo.py"]
+    volumes:
+      - ../models:/app/models
+      - ../data:/app/data
+    environment:
+      - CONFIG_PATH=/app/configs/config.yaml
+      - MLFLOW__TRACKING_URI=http://mlflow:5000
+      - PYTHONPATH=/app
+    depends_on:
+      mlflow:
+        condition: service_healthy
     networks:
       - mlops-network
 
