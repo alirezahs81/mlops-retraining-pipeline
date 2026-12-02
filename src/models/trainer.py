@@ -49,12 +49,12 @@ class ModelTrainer:
     def get_model(self):
         """Initialize and return the model based on config."""
         params = dict(self.model_config.hyperparameters or {})
+        # Drop deprecated XGBoost args if present in config
+        params.pop("use_label_encoder", None)
 
         if self.model_config.task_type == "classification":
-            # Sensible defaults for binary classification
             params.setdefault("objective", "binary:logistic")
             params.setdefault("eval_metric", "logloss")
-            params.setdefault("use_label_encoder", False)
             model = xgb.XGBClassifier(**params)
         else:
             params.setdefault("objective", "reg:squarederror")
