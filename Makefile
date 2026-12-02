@@ -72,8 +72,8 @@ demo: docker-core
 		curl -sf http://localhost:5000/health && echo && break || sleep 5; \\
 	done
 	@curl -sf http://localhost:5000/health >/dev/null || (echo "MLflow is not healthy — check: make docker-logs"; exit 1)
-	@echo "Training model and logging the run to the Docker MLflow server..."
-	@MLFLOW__TRACKING_URI=http://localhost:5000 $(MAKE) train
+	@echo "Training model in the Python 3.10 Docker training image..."
+	@docker compose -f docker/docker-compose.yml --profile training run --build --rm trainer
 	@echo ""
 	@echo "Reloading API with freshly trained model..."
 	@$(MAKE) reload-api || echo "reload-api failed (API may still be starting)"
