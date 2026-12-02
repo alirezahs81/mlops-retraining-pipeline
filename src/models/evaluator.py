@@ -107,7 +107,9 @@ class ModelEvaluator:
 
         if y_proba is not None:
             try:
-                if y_proba.ndim == 2 and y_proba.shape[1] == 2:
+                if y_proba.ndim == 1:
+                    metrics[f"{prefix}_roc_auc"] = float(roc_auc_score(y_true, y_proba))
+                elif y_proba.ndim == 2 and y_proba.shape[1] == 2:
                     metrics[f"{prefix}_roc_auc"] = float(
                         roc_auc_score(y_true, y_proba[:, 1])
                     )
