@@ -1,7 +1,7 @@
 # MLOps Retraining Pipeline - Makefile
 
 .PHONY: help install install-dev test test-unit test-integration lint format type-check clean \
-	docker-build docker-core docker-full docker-down docker-logs demo train api
+	docker-build docker-core docker-full docker-down docker-logs demo train api smoke
 
 help:
 	@echo "MLOps Retraining Pipeline"
@@ -10,19 +10,20 @@ help:
 	@echo "  install / install-dev"
 	@echo ""
 	@echo "Train & Serve:"
-	@echo "  train          Train model locally (writes models/latest_model.joblib)"
+	@echo "  train          Train model locally (writes models/latest_model.joblib + metadata.json)"
 	@echo "  api            Start FastAPI locally"
-	@echo "  demo           train + start core Docker stack"
+	@echo "  smoke          Hit /health and /predict (BASE_URL optional)"
+	@echo "  demo           train + core Docker stack + smoke"
 	@echo ""
 	@echo "Docker:"
-	@echo "  docker-build   Build images"
+	@echo "  docker-build   Build serving image"
 	@echo "  docker-core    Up core stack (api, mlflow, prometheus, grafana)"
 	@echo "  docker-full    Up full stack (+ Airflow)"
 	@echo "  docker-down    Stop all"
 	@echo "  docker-logs    Tail logs"
 	@echo ""
 	@echo "Quality:"
-	@echo "  test / test-unit / lint / format"
+	@echo "  test / test-unit / test-integration / lint / format"
 
 # ===========================================
 # Setup
@@ -46,13 +47,19 @@ config=load_config('configs/config.yaml'); \
 ing=DataIngestion(config.data); \
 Xtr,Xte,ytr,yte=ing.run_ingestion_pipeline('credit-g'); \
 r=ModelTrainer(config).train(Xtr,ytr,Xte,yte,run_name='makefile_train'); \
-print('run_id=', r['run_id']); print('val=', r['val_metrics'])"
+print('run_id=', r['run_id']); print('val=', r.get('val_metrics')); print('metadata=', r.get('metadata',{}).get('model_name'))"
 
 api:
 	python -m uvicorn src.serving.api:app --host 0.0.0.0 --port 8000
 
-# Train then bring up the lightweight core stack
+smoke:
+	bash scripts/smoke_api.sh $${BASE_URL:-http://localhost:8000}
+
+# Train then bring up the lightweight core stack and smoke-test
 demo: train docker-core
+	@echo ""
+	@echo "Running API smoke test..."
+	@bash scripts/smoke_api.sh http://localhost:8000 || true
 	@echo ""
 	@echo "Core stack is up:"
 	@echo "  API:        http://localhost:8000/docs"
@@ -86,16 +93,15 @@ type-check:
 # Docker
 # ===========================================
 docker-build:
-	docker compose -f docker/docker-compose.yml --profile core build
-
+	docker compose -f docker/docker-compose.yml --profile core build\n
 docker-core:
 	mkdir -p models logs data/raw data/processed
 	docker compose -f docker/docker-compose.yml --profile core up -d --build
 	@echo "Waiting for API health..."
-	@for i in 1 2 3 4 5 6 7 8 9 10; do \
-		curl -sf http://localhost:8000/health && break || sleep 3; \
+	@for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do \
+		curl -sf http://localhost:8000/health && echo && break || sleep 4; \
 	done
-	@curl -s http://localhost:8000/health || true
+	@curl -s http://localhost:8000/health || echo "API not healthy yet — check: make docker-logs"
 	@echo ""
 
 docker-full:
@@ -123,6 +129,8 @@ clean:
 
 clean-models:
 	rm -rf models/*
+	mkdir -p models
+	touch models/.gitkeep
 
 clean-all: clean clean-models
 	docker compose -f docker/docker-compose.yml --profile core --profile full down -v --remove-orphans || true

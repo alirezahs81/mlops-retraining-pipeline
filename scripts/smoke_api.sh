@@ -4,13 +4,23 @@ set -euo pipefail
 
 BASE_URL="${1:-http://localhost:8000}"
 
-echo "==> Health"
-curl -sf "$BASE_URL/health" | python -m json.tool
+echo "==> Health  (${BASE_URL}/health)"
+if command -v python3 >/dev/null 2>&1; then
+  curl -sf "$BASE_URL/health" | python3 -m json.tool
+else
+  curl -sf "$BASE_URL/health"
+  echo
+fi
 
 echo "==> Model info"
-curl -sf "$BASE_URL/model/info" | python -m json.tool
+if command -v python3 >/dev/null 2>&1; then
+  curl -sf "$BASE_URL/model/info" | python3 -m json.tool
+else
+  curl -sf "$BASE_URL/model/info"
+  echo
+fi
 
-echo "==> Predict (sample credit-g style features)"
+echo "==> Predict (credit-g style sample)"
 PAYLOAD='{
   "features": {
     "checking_status": "0<=X<200",
@@ -36,8 +46,15 @@ PAYLOAD='{
   }
 }'
 
-curl -sf -X POST "$BASE_URL/predict" \
-  -H "Content-Type: application/json" \
-  -d "$PAYLOAD" | python -m json.tool
+if command -v python3 >/dev/null 2>&1; then
+  curl -sf -X POST "$BASE_URL/predict" \
+    -H "Content-Type: application/json" \
+    -d "$PAYLOAD" | python3 -m json.tool
+else
+  curl -sf -X POST "$BASE_URL/predict" \
+    -H "Content-Type: application/json" \
+    -d "$PAYLOAD"
+  echo
+fi
 
-echo "OK"
+echo "OK — smoke test passed"
