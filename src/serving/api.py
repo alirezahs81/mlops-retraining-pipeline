@@ -28,7 +28,7 @@ PREDICTION_COUNT = Counter("mlops_predictions_total", "Total predictions", ["mod
 # Global model state
 model = None
 feature_engineer = None
-model_metadata = {}
+model_metadata: Dict[str, Any] = {}
 
 
 class PredictionRequest(BaseModel):
@@ -79,55 +79,104 @@ start_time = time.time()
 
 
 def load_model_artifacts() -> None:
-    """Load model and feature engineer from disk."""
+    """Load model and feature engineer from disk.
+
+    Supports:
+    1. Combined payload produced by ModelTrainer:
+       {"model": ..., "feature_engineer": ..., "run_id": ..., "model_config": ...}
+    2. Legacy separate files: models/latest_model.joblib + models/feature_engineer.joblib
+    """
     global model, feature_engineer, model_metadata
 
-    models_dir = Path("models")
-    model_path = models_dir / "latest_model.joblib"
+    settings = get_settings()
+    model_path = Path(settings.serving.model_path)
+    models_dir = model_path.parent
     fe_path = models_dir / "feature_engineer.joblib"
     meta_path = models_dir / "metadata.json"
 
     if not model_path.exists():
         raise FileNotFoundError(f"Model not found at {model_path}")
 
-    model = joblib.load(model_path)
+    loaded = joblib.load(model_path)
 
-    # Feature engineer is saved as a dict payload by FeatureEngineer.save();
-    # wrap it back into a FeatureEngineer instance if needed.
-    from src.features.engineering import FeatureEngineer
+    # Combined payload from ModelTrainer
+    if isinstance(loaded, dict) and "model" in loaded:
+        model = loaded["model"]
+        feature_engineer = loaded.get("feature_engineer")
+        model_cfg = loaded.get("model_config") or {}
+        if isinstance(model_cfg, dict):
+            model_name = model_cfg.get("name", settings.model.name)
+            model_version = model_cfg.get("version", settings.model.version)
+        else:
+            model_name = getattr(model_cfg, "name", settings.model.name)
+            model_version = getattr(model_cfg, "version", settings.model.version)
 
-    fe_loaded = joblib.load(fe_path)
-    if isinstance(fe_loaded, FeatureEngineer):
-        feature_engineer = fe_loaded
-    elif isinstance(fe_loaded, dict):
-        feature_engineer = FeatureEngineer.load(str(fe_path))
-    else:
-        feature_engineer = fe_loaded
+        feature_names: List[str] = []
+        if feature_engineer is not None and hasattr(feature_engineer, "get_feature_names"):
+            try:
+                feature_names = feature_engineer.get_feature_names()
+            except Exception:
+                feature_names = []
 
-    if meta_path.exists():
-        with open(meta_path, "r") as f:
-            model_metadata = json.load(f)
-    else:
         model_metadata = {
-            "model_name": "unknown",
-            "model_version": "unknown",
-            "run_id": "unknown",
-            "feature_names": feature_engineer.get_feature_names() if feature_engineer else [],
-            "target_column": "target",
+            "model_name": model_name,
+            "model_version": str(model_version),
+            "run_id": loaded.get("run_id", "unknown"),
+            "feature_names": feature_names,
+            "target_column": settings.data.target_column,
+            "metrics": {},
+            "loaded_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         }
+    else:
+        # Legacy: raw model object
+        model = loaded
+        from src.features.engineering import FeatureEngineer
+
+        if fe_path.exists():
+            fe_loaded = joblib.load(fe_path)
+            if isinstance(fe_loaded, FeatureEngineer):
+                feature_engineer = fe_loaded
+            elif isinstance(fe_loaded, dict):
+                feature_engineer = FeatureEngineer.load(str(fe_path))
+            else:
+                feature_engineer = fe_loaded
+        else:
+            feature_engineer = None
+
+        if meta_path.exists():
+            with open(meta_path, "r") as f:
+                model_metadata = json.load(f)
+        else:
+            model_metadata = {
+                "model_name": settings.model.name,
+                "model_version": settings.model.version,
+                "run_id": "unknown",
+                "feature_names": (
+                    feature_engineer.get_feature_names()
+                    if feature_engineer and hasattr(feature_engineer, "get_feature_names")
+                    else []
+                ),
+                "target_column": settings.data.target_column,
+                "metrics": {},
+                "loaded_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+            }
 
     raw_version = str(model_metadata.get("model_version", "0"))
     try:
         MODEL_VERSION.set(float(raw_version.replace(".", "")))
     except ValueError:
         MODEL_VERSION.set(0)
-    print(f"Model loaded: {model_metadata.get('model_name')} v{model_metadata.get('model_version')}")
+
+    print(
+        f"Model loaded: {model_metadata.get('model_name')} "
+        f"v{model_metadata.get('model_version')} "
+        f"(type={type(model).__name__})"
+    )
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Application lifespan manager."""
-    # Startup
     try:
         load_model_artifacts()
     except Exception as e:
@@ -135,7 +184,6 @@ async def lifespan(app: FastAPI):
 
     yield
 
-    # Shutdown
     print("Shutting down...")
 
 
@@ -146,7 +194,6 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-# CORS
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -214,28 +261,23 @@ async def predict(request: PredictionRequest):
     start = time.time()
 
     try:
-        # Convert to DataFrame
         df = pd.DataFrame([request.features])
-
-        # Transform features
         X_transformed = feature_engineer.transform(df)
-
-        # Predict
         prediction = model.predict(X_transformed)[0]
 
-        # Get probability if available
         probability = None
         if hasattr(model, "predict_proba"):
             proba = model.predict_proba(X_transformed)[0]
             probability = float(np.max(proba))
 
-        # Inverse transform target if needed
         if hasattr(feature_engineer, "inverse_transform_target"):
             prediction = feature_engineer.inverse_transform_target(np.array([prediction]))[0]
 
         latency_ms = (time.time() - start) * 1000
 
-        PREDICTION_COUNT.labels(model_version=model_metadata.get("model_version", "unknown")).inc()
+        PREDICTION_COUNT.labels(
+            model_version=model_metadata.get("model_version", "unknown")
+        ).inc()
 
         return PredictionResponse(
             prediction=prediction.item() if hasattr(prediction, "item") else prediction,
@@ -260,19 +302,13 @@ async def predict_batch(request: BatchPredictionRequest):
     start = time.time()
 
     try:
-        # Convert to DataFrame
         df = pd.DataFrame(request.instances)
-
-        # Transform features
         X_transformed = feature_engineer.transform(df)
-
-        # Predict
         predictions = model.predict(X_transformed)
         probabilities = None
         if hasattr(model, "predict_proba"):
             probabilities = model.predict_proba(X_transformed)
 
-        # Format responses
         results = []
         for i, pred in enumerate(predictions):
             prob = None
@@ -282,16 +318,20 @@ async def predict_batch(request: BatchPredictionRequest):
             if hasattr(feature_engineer, "inverse_transform_target"):
                 pred = feature_engineer.inverse_transform_target(np.array([pred]))[0]
 
-            results.append(PredictionResponse(
-                prediction=pred.item() if hasattr(pred, "item") else pred,
-                probability=prob,
-                model_version=model_metadata.get("model_version", "unknown"),
-                latency_ms=0,  # Individual latency not tracked in batch
-            ))
+            results.append(
+                PredictionResponse(
+                    prediction=pred.item() if hasattr(pred, "item") else pred,
+                    probability=prob,
+                    model_version=model_metadata.get("model_version", "unknown"),
+                    latency_ms=0,
+                )
+            )
 
         total_latency_ms = (time.time() - start) * 1000
 
-        PREDICTION_COUNT.labels(model_version=model_metadata.get("model_version", "unknown")).inc(len(results))
+        PREDICTION_COUNT.labels(
+            model_version=model_metadata.get("model_version", "unknown")
+        ).inc(len(results))
 
         return BatchPredictionResponse(
             predictions=results,
@@ -306,8 +346,6 @@ async def predict_batch(request: BatchPredictionRequest):
 @app.post("/model/reload")
 async def reload_model():
     """Reload model from disk."""
-    global model, feature_engineer, model_metadata
-
     try:
         load_model_artifacts()
         return {"status": "success", "model_version": model_metadata.get("model_version")}
@@ -341,5 +379,5 @@ if __name__ == "__main__":
         "src.serving.api:app",
         host=config.serving.host,
         port=config.serving.port,
-        workers=config.serving.workers,
+        workers=1,
     )
