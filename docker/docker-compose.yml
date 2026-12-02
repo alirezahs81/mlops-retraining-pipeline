@@ -109,7 +109,6 @@ services:
       context: ..
       dockerfile: docker/Dockerfile
       target: training
-    container_name: mlops-trainer
     profiles: ["training"]
     command: ["python", "scripts/train_demo.py"]
     volumes:
