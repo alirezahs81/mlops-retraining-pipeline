@@ -119,15 +119,20 @@ EXPOSE 8080
 CMD ["airflow", "standalone"]
 
 
-# Training stage
-FROM full-base AS training
+# Training stage: core ML dependencies only (no Airflow installation).
+# This keeps the portfolio demo reproducible on Python 3.10 in Docker,
+# independently of the Python version installed on the host.
+FROM base AS training
+
+RUN pip install --upgrade pip && pip install .
 
 COPY src/ ./src/
 COPY configs/ ./configs/
-COPY data/ ./data/
-COPY notebooks/ ./notebooks/
+COPY scripts/ ./scripts/
 
-RUN chown -R appuser:appuser /app
+RUN mkdir -p /app/models /app/data/raw /app/data/processed && \
+    chown -R appuser:appuser /app
+
 USER appuser
 
-CMD ["python", "-m", "src.pipeline.dag"]
+CMD ["python", "scripts/train_demo.py"]
