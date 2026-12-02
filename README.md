@@ -8,6 +8,11 @@ End-to-end **MLOps** project: train a credit-risk model, track experiments, dete
 
 > Built as a portfolio project to demonstrate production ML engineering practices, not only notebook training.
 
+**Repo About text (for GitHub gear icon):**  
+`End-to-end MLOps: train → track (MLflow) → retrain on drift → serve (FastAPI) → monitor (Prometheus/Grafana)`  
+**Topics:** `mlops` · `fastapi` · `mlflow` · `xgboost` · `docker` · `prometheus` · `grafana` · `python`  
+Full checklist: [docs/PORTFOLIO.md](docs/PORTFOLIO.md)
+
 ---
 
 ## Why this project?
@@ -25,6 +30,26 @@ Many ML demos stop at `model.fit()`. In production you need:
 | Delivery | Docker multi-stage (`serving` image) + GitHub Actions CI |
 
 **Dataset:** [OpenML credit-g](https://www.openml.org/d/31) (German credit) — binary classification, mixed numeric/categorical features.
+
+---
+
+## Screenshots
+
+After `make demo`, capture these for the README (see [docs/PORTFOLIO.md](docs/PORTFOLIO.md)):
+
+| What to show | URL |
+|--------------|-----|
+| OpenAPI / Swagger | http://localhost:8000/docs |
+| Model metadata | http://localhost:8000/model/info |
+| Grafana API dashboard | http://localhost:3000 (`admin` / `admin`) |
+| MLflow experiment | http://localhost:5000 |
+
+Once saved under `docs/images/`, they render like:
+
+```markdown
+![API docs](docs/images/api-docs.png)
+![Grafana](docs/images/grafana.png)
+```
 
 ---
 
@@ -120,23 +145,15 @@ make pipeline                   # uses scripts/run_pipeline.py --force-retrain
 
 ```
 mlops-retraining-pipeline/
-├── configs/config.yaml           # model, mlflow, serving, triggers
-├── docker/
-│   ├── Dockerfile                # serving | airflow | training targets
-│   ├── docker-compose.yml        # profiles: core | full | production
-│   ├── prometheus.yml
-│   └── grafana/                  # provisioned datasource + API dashboard
-├── scripts/
-│   ├── smoke_api.sh
-│   └── run_pipeline.py           # Airflow-free end-to-end run
+├── configs/config.yaml
+├── docker/                       # Dockerfile, compose, Grafana, Prometheus
+├── docs/PORTFOLIO.md             # About text, topics, screenshot guide
+├── scripts/smoke_api.sh
+├── scripts/run_pipeline.py
 ├── src/
-│   ├── data/                     # ingestion, validation
-│   ├── features/                 # FeatureEngineer
-│   ├── models/                   # trainer, evaluator, registry
-│   ├── monitoring/               # drift + performance
-│   ├── pipeline/                 # tasks.py + Airflow dag.py
-│   └── serving/api.py
-├── tests/unit/  tests/integration/
+│   ├── data/  features/  models/
+│   ├── monitoring/  pipeline/  serving/
+├── tests/
 ├── Makefile
 └── .github/workflows/ci-cd.yml
 ```
@@ -156,7 +173,7 @@ mlops-retraining-pipeline/
 | GET | `/docs` | OpenAPI UI |
 
 ```bash
-make reload-api                 # after a new train
+make reload-api
 make smoke
 ```
 
@@ -169,12 +186,7 @@ make test-unit
 pytest tests/integration -v
 ```
 
-GitHub Actions on `main` / `develop`:
-
-1. Install core + dev dependencies  
-2. Unit tests + coverage  
-3. Integration tests (pipeline helpers + FastAPI TestClient)  
-4. Build & push **`serving`** image to GHCR  
+GitHub Actions on `main` / `develop`: unit + integration tests, then build/push **`serving`** image to GHCR.
 
 ---
 
@@ -189,12 +201,9 @@ GitHub Actions on `main` / `develop`:
 | `make docker-full` | core + Airflow |
 | `make smoke` / `make reload-api` | API checks / hot reload |
 
-Airflow (optional):
-
 ```bash
-pip install -e ".[airflow]"
+pip install -e ".[airflow]"   # only if you need Airflow locally
 make docker-full
-# Trigger DAG with conf: {"force_retrain": true}
 ```
 
 ---
@@ -203,7 +212,7 @@ make docker-full
 
 Primary file: [`configs/config.yaml`](configs/config.yaml)
 
-- `model.hyperparameters` — XGBoost (deprecated `use_label_encoder` is ignored)
+- `model.hyperparameters` — XGBoost (`use_label_encoder` ignored if present)
 - `mlflow.*` — tracking URI, experiment, registry name
 - `serving.model_path` — default `models/latest_model.joblib`
 - Env: `CONFIG_PATH`, `MLFLOW_TRACKING_URI`, `SERVING_BASE_URL`
