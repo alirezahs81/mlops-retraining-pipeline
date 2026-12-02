@@ -17,6 +17,7 @@ RUN groupadd -r appuser && useradd -r -g appuser appuser
 WORKDIR /app
 
 COPY pyproject.toml ./
+COPY README.md ./
 COPY src/ ./src/
 
 # ---------------------------------------------------------------------------
