@@ -117,7 +117,7 @@ services:
       - ../data:/app/data
     environment:
       - CONFIG_PATH=/app/configs/config.yaml
-      - MLFLOW__TRACKING_URI=http://mlflow:5000
+      - MLFLOW_TRACKING_URI=http://mlflow:5000
       - PYTHONPATH=/app
     depends_on:
       mlflow:
