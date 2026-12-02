@@ -66,7 +66,14 @@ smoke:
 	bash scripts/smoke_api.sh $${BASE_URL:-http://localhost:8000}
 
 # Train, start core stack, hot-reload API with new artifacts, smoke-test
-demo: train docker-core
+demo: docker-core
+	@echo "Waiting for MLflow tracking server..."
+	@for i in 1 2 3 4 5 6 7 8 9 10 11 12; do \\
+		curl -sf http://localhost:5000/health && echo && break || sleep 5; \\
+	done
+	@curl -sf http://localhost:5000/health >/dev/null || (echo "MLflow is not healthy — check: make docker-logs"; exit 1)
+	@echo "Training model and logging the run to the Docker MLflow server..."
+	@MLFLOW__TRACKING_URI=http://localhost:5000 $(MAKE) train
 	@echo ""
 	@echo "Reloading API with freshly trained model..."
 	@$(MAKE) reload-api || echo "reload-api failed (API may still be starting)"
