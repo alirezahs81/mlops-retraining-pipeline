@@ -78,6 +78,22 @@ class ModelInfoResponse(BaseModel):
 start_time = time.time()
 
 
+def _merge_disk_metadata(meta_path: Path, base: Dict[str, Any]) -> Dict[str, Any]:
+    """Overlay models/metadata.json onto in-memory metadata if present."""
+    if not meta_path.exists():
+        return base
+    try:
+        with open(meta_path, "r", encoding="utf-8") as f:
+            disk = json.load(f)
+        merged = {**base, **disk}
+        # Keep a fresh loaded_at for this process
+        merged["loaded_at"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+        return merged
+    except Exception as e:
+        print(f"Warning: could not read metadata.json: {e}")
+        return base
+
+
 def load_model_artifacts() -> None:
     """Load model and feature engineer from disk.
 
@@ -85,6 +101,7 @@ def load_model_artifacts() -> None:
     1. Combined payload produced by ModelTrainer:
        {"model": ..., "feature_engineer": ..., "run_id": ..., "model_config": ...}
     2. Legacy separate files: models/latest_model.joblib + models/feature_engineer.joblib
+    Always merges models/metadata.json when available (metrics, feature names, ...).
     """
     global model, feature_engineer, model_metadata
 
@@ -143,23 +160,22 @@ def load_model_artifacts() -> None:
         else:
             feature_engineer = None
 
-        if meta_path.exists():
-            with open(meta_path, "r") as f:
-                model_metadata = json.load(f)
-        else:
-            model_metadata = {
-                "model_name": settings.model.name,
-                "model_version": settings.model.version,
-                "run_id": "unknown",
-                "feature_names": (
-                    feature_engineer.get_feature_names()
-                    if feature_engineer and hasattr(feature_engineer, "get_feature_names")
-                    else []
-                ),
-                "target_column": settings.data.target_column,
-                "metrics": {},
-                "loaded_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-            }
+        model_metadata = {
+            "model_name": settings.model.name,
+            "model ind_version": settings.model.version,
+            "run_id": "unknown",
+            "feature_names": (
+                feature_engineer.get_feature_names()
+                if feature_engineer and hasattr(feature_engineer, "get_feature_names")
+                else []
+            ),
+            "target_column": settings.data.target_column,
+            "metrics": {},
+            "loaded_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        }
+
+    # Overlay rich metadata written at train time
+    model_metadata = _merge_disk_metadata(meta_path, model_metadata)
 
     raw_version = str(model_metadata.get("model_version", "0"))
     try:
@@ -247,7 +263,7 @@ async def model_info():
         model_type=type(model).__name__,
         features=model_metadata.get("feature_names", []),
         target_column=model_metadata.get("target_column", "target"),
-        metrics=model_metadata.get("metrics", {}),
+        metrics=model_metadata.get("metrics", {}) or {},
         loaded_at=model_metadata.get("loaded_at", "unknown"),
     )
 
