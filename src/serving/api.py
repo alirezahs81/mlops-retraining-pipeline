@@ -86,7 +86,6 @@ def _merge_disk_metadata(meta_path: Path, base: Dict[str, Any]) -> Dict[str, Any
         with open(meta_path, "r", encoding="utf-8") as f:
             disk = json.load(f)
         merged = {**base, **disk}
-        # Keep a fresh loaded_at for this process
         merged["loaded_at"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
         return merged
     except Exception as e:
@@ -98,10 +97,9 @@ def load_model_artifacts() -> None:
     """Load model and feature engineer from disk.
 
     Supports:
-    1. Combined payload produced by ModelTrainer:
-       {"model": ..., "feature_engineer": ..., "run_id": ..., "model_config": ...}
-    2. Legacy separate files: models/latest_model.joblib + models/feature_engineer.joblib
-    Always merges models/metadata.json when available (metrics, feature names, ...).
+    1. Combined payload produced by ModelTrainer
+    2. Legacy separate files
+    Always merges models/metadata.json when available.
     """
     global model, feature_engineer, model_metadata
 
@@ -116,7 +114,6 @@ def load_model_artifacts() -> None:
 
     loaded = joblib.load(model_path)
 
-    # Combined payload from ModelTrainer
     if isinstance(loaded, dict) and "model" in loaded:
         model = loaded["model"]
         feature_engineer = loaded.get("feature_engineer")
@@ -145,7 +142,6 @@ def load_model_artifacts() -> None:
             "loaded_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         }
     else:
-        # Legacy: raw model object
         model = loaded
         from src.features.engineering import FeatureEngineer
 
@@ -162,7 +158,7 @@ def load_model_artifacts() -> None:
 
         model_metadata = {
             "model_name": settings.model.name,
-            "model ind_version": settings.model.version,
+            "model_version": str(settings.model.version),
             "run_id": "unknown",
             "feature_names": (
                 feature_engineer.get_feature_names()
@@ -174,7 +170,6 @@ def load_model_artifacts() -> None:
             "loaded_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         }
 
-    # Overlay rich metadata written at train time
     model_metadata = _merge_disk_metadata(meta_path, model_metadata)
 
     raw_version = str(model_metadata.get("model_version", "0"))
@@ -192,7 +187,6 @@ def load_model_artifacts() -> None:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """Application lifespan manager."""
     try:
         load_model_artifacts()
     except Exception as e:
@@ -221,7 +215,6 @@ app.add_middleware(
 
 @app.middleware("http")
 async def metrics_middleware(request: Request, call_next):
-    """Track request metrics."""
     start = time.time()
     response = await call_next(request)
     duration = time.time() - start
@@ -242,7 +235,6 @@ async def metrics_middleware(request: Request, call_next):
 
 @app.get("/health", response_model=HealthResponse)
 async def health_check():
-    """Health check endpoint."""
     return HealthResponse(
         status="healthy" if model is not None else "unhealthy",
         model_version=model_metadata.get("model_version", "unknown"),
@@ -253,7 +245,6 @@ async def health_check():
 
 @app.get("/model/info", response_model=ModelInfoResponse)
 async def model_info():
-    """Get model information."""
     if model is None:
         raise HTTPException(status_code=503, detail="Model not loaded")
 
@@ -270,7 +261,6 @@ async def model_info():
 
 @app.post("/predict", response_model=PredictionResponse)
 async def predict(request: PredictionRequest):
-    """Make a single prediction."""
     if model is None or feature_engineer is None:
         raise HTTPException(status_code=503, detail="Model not loaded")
 
@@ -308,7 +298,6 @@ async def predict(request: PredictionRequest):
 
 @app.post("/predict/batch", response_model=BatchPredictionResponse)
 async def predict_batch(request: BatchPredictionRequest):
-    """Make batch predictions."""
     if model is None or feature_engineer is None:
         raise HTTPException(status_code=503, detail="Model not loaded")
 
@@ -361,7 +350,6 @@ async def predict_batch(request: BatchPredictionRequest):
 
 @app.post("/model/reload")
 async def reload_model():
-    """Reload model from disk."""
     try:
         load_model_artifacts()
         return {"status": "success", "model_version": model_metadata.get("model_version")}
@@ -371,13 +359,11 @@ async def reload_model():
 
 @app.get("/metrics")
 async def metrics():
-    """Prometheus metrics endpoint."""
     return Response(content=generate_latest(), media_type=CONTENT_TYPE_LATEST)
 
 
 @app.get("/")
 async def root():
-    """Root endpoint."""
     return {
         "service": "MLOps Model Serving API",
         "version": "0.1.0",
