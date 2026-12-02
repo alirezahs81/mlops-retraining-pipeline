@@ -68,7 +68,7 @@ smoke:
 # Train, start core stack, hot-reload API with new artifacts, smoke-test
 demo: docker-core
 	@echo "Waiting for MLflow tracking server..."
-	@for i in 1 2 3 4 5 6 7 8 9 10 11 12; do \\
+	@for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32 33 34 35 36; do \\
 		curl -sf http://localhost:5000/health && echo && break || sleep 5; \\
 	done
 	@curl -sf http://localhost:5000/health >/dev/null || (echo "MLflow is not healthy — check: make docker-logs"; exit 1)
