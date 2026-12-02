@@ -1,9 +1,12 @@
 [project]
 name = "mlops-retraining-pipeline"
 version = "0.1.0"
-description = "Automated ML Model Retraining Pipeline with Airflow, MLflow, DVC, and Evidently"
+description = "Automated ML model retraining pipeline with MLflow, FastAPI serving, and optional Airflow"
 readme = "README.md"
 requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "alirezahs81" }]
+keywords = ["mlops", "mlflow", "fastapi", "xgboost", "retraining"]
 dependencies = [
     # Core ML
     "scikit-learn>=1.3.0",
@@ -12,15 +15,9 @@ dependencies = [
     "numpy>=1.24.0,<3",
     "scipy>=1.11.0",
 
-    # MLOps Tools
+    # Tracking & drift
     "mlflow>=2.8.0,<3",
-    "dvc[s3]>=3.30.0",
     "evidently>=0.4.7,<0.7",
-
-    # Orchestration
-    "apache-airflow>=2.7.0,<3",
-    "apache-airflow-providers-docker>=3.7.0",
-    "apache-airflow-providers-http>=4.5.0",
 
     # API Serving
     "fastapi>=0.104.0",
@@ -28,11 +25,9 @@ dependencies = [
     "pydantic>=2.5.0",
     "pydantic-settings>=2.1.0",
 
-    # Monitoring & Logging
+    # Monitoring & utils
     "prometheus-client>=0.19.0",
     "structlog>=23.2.0",
-
-    # Utilities
     "python-dotenv>=1.0.0",
     "pyyaml>=6.0.1",
     "joblib>=1.3.0",
@@ -46,17 +41,27 @@ dev = [
     "pytest>=7.4.0",
     "pytest-cov>=4.1.0",
     "pytest-mock>=3.12.0",
+    "httpx>=0.25.0",
     "black>=23.0.0",
     "ruff>=0.1.0",
     "mypy>=1.7.0",
     "pre-commit>=3.5.0",
-    "jupyter>=1.0.0",
-    "ipykernel>=6.27.0",
+]
+airflow = [
+    "apache-airflow>=2.7.0,<3",
+    "apache-airflow-providers-http>=4.5.0",
+]
+dvc = [
+    "dvc[s3]>=3.30.0",
 ]
 docs = [
     "mkdocs>=1.5.0",
     "mkdocs-material>=9.4.0",
 ]
+
+[project.urls]
+Homepage = "https://github.com/alirezahs81/mlops-retraining-pipeline"
+Repository = "https://github.com/alirezahs81/mlops-retraining-pipeline"
 
 [build-system]
 requires = ["setuptools>=68.0", "wheel"]

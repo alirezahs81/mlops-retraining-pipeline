@@ -1,211 +1,219 @@
 # MLOps Automated Retraining Pipeline
 
-Production-oriented pipeline for **train → evaluate → register → serve**, with optional drift/performance triggers, MLflow tracking, and a lightweight Docker core stack.
+[![CI](https://github.com/alirezahs81/mlops-retraining-pipeline/actions/workflows/ci-cd.yml/badge.svg)](https://github.com/alirezahs81/mlops-retraining-pipeline/actions/workflows/ci-cd.yml)
+[![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://www.python.org/downloads/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+
+End-to-end **MLOps** project: train a credit-risk model, track experiments, detect when to retrain, and **serve** predictions with monitoring — all runnable with one command.
+
+> Built as a portfolio project to demonstrate production ML engineering practices, not only notebook training.
+
+---
+
+## Why this project?
+
+Many ML demos stop at `model.fit()`. In production you need:
+
+| Challenge | What this repo shows |
+|-----------|----------------------|
+| Reproducible training | Config-driven XGBoost + sklearn pipelines + MLflow runs |
+| Model packaging | Combined `joblib` (model + feature engineer) + `metadata.json` |
+| Serving | FastAPI with health, batch predict, hot reload |
+| Observability | Prometheus metrics + Grafana dashboard |
+| When to retrain | Drift + performance checks → branch to retrain or skip |
+| Automation | Airflow DAG *or* local `scripts/run_pipeline.py` |
+| Delivery | Docker multi-stage (`serving` image) + GitHub Actions CI |
+
+**Dataset:** [OpenML credit-g](https://www.openml.org/d/31) (German credit) — binary classification, mixed numeric/categorical features.
+
+---
 
 ## Architecture
 
 ```
-Data Ingestion → Validation → Feature Engineering → Train / CV
-        → Evaluate → metadata.json + joblib → Model Registry (MLflow)
-        → FastAPI Serving (/predict) → Prometheus metrics
+┌──────────────┐    ┌─────────────┐    ┌──────────────┐    ┌─────────────┐
+│ Data ingest  │───▶│ Validate    │───▶│ Drift / Perf │───▶│ Decide      │
+│ + features   │    │ quality     │    │ monitors     │    │ retrain?    │
+└──────────────┘    └─────────────┘    └──────────────┘    └──────┬──────┘
+                                                                  │
+                    ┌─────────────────────────────────────────────┤
+                    ▼                                             ▼
+           ┌────────────────┐                            ┌────────────────┐
+           │ Train → Eval   │                            │ Skip retrain   │
+           │ Register       │                            └────────────────┘
+           │ metadata.json  │
+           └───────┬────────┘
+                   ▼
+           ┌────────────────┐     ┌─────────────┐     ┌──────────────┐
+           │ FastAPI serve  │────▶│ Prometheus  │────▶│ Grafana      │
+           │ /predict       │     │ /metrics    │     │ API dashboard│
+           └────────────────┘     └─────────────┘     └──────────────┘
 ```
 
-Optional path: drift / performance monitors → Airflow DAG → retrain.
+---
 
-## Features
+## Tech stack
 
-- **Training**: XGBoost + sklearn pipelines, cross-validation, MLflow logging
-- **Artifacts**: combined `models/latest_model.joblib` + rich `models/metadata.json`
-- **Serving**: FastAPI (`/predict`, `/predict/batch`, `/model/info`, `/metrics`)
-- **Tests**: unit tests + API integration tests (`tests/integration/test_api.py`)
-- **Docker**: lean `serving` image; Compose profiles `core` / `full` / `production`
-- **CI**: GitHub Actions — lint, unit, integration, push `serving` image
+| Layer | Tools |
+|-------|--------|
+| ML | scikit-learn, XGBoost, pandas |
+| Tracking / registry | MLflow |
+| Drift | Evidently (via monitoring module) |
+| Orchestration | Apache Airflow (optional) + pure-Python runner |
+| Serving | FastAPI, Uvicorn, joblib |
+| Metrics | prometheus-client, Grafana |
+| Packaging | Docker multi-stage, Compose profiles |
+| CI/CD | GitHub Actions (lint, unit, integration, image push) |
 
-## Quick Start
+---
 
-### Prerequisites
+## Quick demo (portfolio path)
 
-- Python 3.10+
-- Docker & Docker Compose (for the stack demo)
-- Git
-
-### Install (local)
+**Prerequisites:** Python 3.10+, Docker, Git.
 
 ```bash
 git clone https://github.com/alirezahs81/mlops-retraining-pipeline.git
 cd mlops-retraining-pipeline
 
-python -m venv .venv
-source .venv/bin/activate   # Windows: .venv\Scripts\activate
-
+python -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev]"
-```
 
-### Fastest path: train + core Docker stack
-
-```bash
-# Trains on OpenML credit-g, writes models/, then starts API + MLflow + Prometheus + Grafana
+# Train model → start API + MLflow + Prometheus + Grafana → smoke test
 make demo
-
-# Smoke-test the API
-bash scripts/smoke_api.sh
 ```
 
-Services after `make demo` / `make docker-core`:
+| Service | URL |
+|---------|-----|
+| **API Swagger** | http://localhost:8000/docs |
+| Health | http://localhost:8000/health |
+| Model info | http://localhost:8000/model/info |
+| MLflow | http://localhost:5000 |
+| Prometheus | http://localhost:9090 |
+| Grafana (`admin` / `admin`) | http://localhost:3000 |
 
-| Service    | URL |
-|-----------|-----|
-| API docs  | http://localhost:8000/docs |
-| Health    | http://localhost:8000/health |
-| MLflow    | http://localhost:5000 |
-| Prometheus| http://localhost:9090 |
-| Grafana   | http://localhost:3000 (admin / admin) |
-
-### Local train & serve (no Docker)
+Without Docker:
 
 ```bash
-make train          # → models/latest_model.joblib + models/metadata.json
-make api            # uvicorn on :8000
-bash scripts/smoke_api.sh
+make train && make api          # terminal 1
+make smoke                      # terminal 2
 ```
 
-### Docker profiles
+Full local pipeline (ingest → decide → train → validate → deploy/reload):
 
 ```bash
-make docker-core    # api + mlflow + prometheus + grafana
-make docker-full    # core + Airflow
-make docker-down
+make pipeline                   # uses scripts/run_pipeline.py --force-retrain
 ```
 
-Build target used by CI and core stack: **`serving`** (no Airflow in the image).
+---
 
-## Project structure
+## Key design choices
+
+1. **Serving payload** — one `models/latest_model.joblib` with `{model, feature_engineer, run_id, model_config}` so the API never depends on a separate FE file layout.
+2. **`metadata.json`** — metrics, feature names, class labels for `/model/info` and ops without opening the joblib.
+3. **Hot reload** — `POST /model/reload` after retrain; `task_deploy_model` calls it when the API is up.
+4. **Tasks without Airflow** — logic in `src/pipeline/tasks.py`; DAG only wires operators. Same path via `scripts/run_pipeline.py`.
+5. **Lean image** — Docker target `serving` (no Airflow) for fast CI and core Compose profile.
+
+---
+
+## Repository layout
 
 ```
 mlops-retraining-pipeline/
-├── configs/config.yaml
+├── configs/config.yaml           # model, mlflow, serving, triggers
 ├── docker/
-│   ├── Dockerfile              # targets: serving | production | airflow | training
-│   ├── docker-compose.yml      # profiles: core | full | production
-│   └── prometheus.yml
-├── models/                     # latest_model.joblib, metadata.json (runtime)
+│   ├── Dockerfile                # serving | airflow | training targets
+│   ├── docker-compose.yml        # profiles: core | full | production
+│   ├── prometheus.yml
+│   └── grafana/                  # provisioned datasource + API dashboard
 ├── scripts/
-│   └── smoke_api.sh            # health + predict smoke test
+│   ├── smoke_api.sh
+│   └── run_pipeline.py           # Airflow-free end-to-end run
 ├── src/
-│   ├── config.py
-│   ├── data/                   # ingestion, validation
-│   ├── features/               # FeatureEngineer
-│   ├── models/                 # trainer, evaluator, registry
-│   ├── monitoring/             # drift + performance
-│   ├── pipeline/               # Airflow DAG
-│   └── serving/api.py          # FastAPI app
-├── tests/
-│   ├── unit/
-│   └── integration/            # pipeline + API TestClient tests
+│   ├── data/                     # ingestion, validation
+│   ├── features/                 # FeatureEngineer
+│   ├── models/                   # trainer, evaluator, registry
+│   ├── monitoring/               # drift + performance
+│   ├── pipeline/                 # tasks.py + Airflow dag.py
+│   └── serving/api.py
+├── tests/unit/  tests/integration/
 ├── Makefile
 └── .github/workflows/ci-cd.yml
 ```
 
-## Model artifacts
+---
 
-After `make train`:
+## API surface
 
-| File | Purpose |
-|------|--------|
-| `models/latest_model.joblib` | `{model, feature_engineer, run_id, model_config}` for serving |
-| `models/metadata.json` | metrics, feature names, class labels, timestamps for `/model/info` |
-
-## API
-
-| Endpoint | Method | Description |
-|----------|--------|-------------|
-| `/health` | GET | Liveness + model loaded |
-| `/model/info` | GET | Name, version, features, metrics |
-| `/predict` | POST | Single prediction |
-| `/predict/batch` | POST | Up to 1000 instances |
-| `/model/reload` | POST | Reload joblib + metadata from disk |
-| `/metrics` | GET | Prometheus metrics |
-| `/docs` | GET | OpenAPI UI |
-
-Example (credit-g style features after training on that dataset):
+| Method | Path | Purpose |
+|--------|------|--------|
+| GET | `/health` | Liveness + model loaded |
+| GET | `/model/info` | Version, features, metrics |
+| POST | `/predict` | Single prediction |
+| POST | `/predict/batch` | Batch (≤1000) |
+| POST | `/model/reload` | Reload artifacts from disk |
+| GET | `/metrics` | Prometheus scrape |
+| GET | `/docs` | OpenAPI UI |
 
 ```bash
-bash scripts/smoke_api.sh http://localhost:8000
+make reload-api                 # after a new train
+make smoke
 ```
 
-Or with curl:
+---
 
-```bash
-curl -s http://localhost:8000/health | jq
-curl -s -X POST http://localhost:8000/predict \
-  -H 'Content-Type: application/json' \
-  -d @- <<'EOF'
-{"features": {
-  "checking_status": "0<=X<200",
-  "duration": 18,
-  "credit_history": "delayed previously",
-  "purpose": "business",
-  "credit_amount": 2427,
-  "savings_status": "<100",
-  "employment": "1<=X<4",
-  "installment_commitment": 4,
-  "personal_status": "male single",
-  "other_parties": "none",
-  "residence_since": 2,
-  "property_magnitude": "car",
-  "age": 35,
-  "other_payment_plans": "none",
-  "housing": "own",
-  "existing_credits": 1,
-  "job": "skilled",
-  "num_dependents": 1,
-  "own_telephone": "yes",
-  "foreign_worker": "yes"
-}}
-EOF
-```
-
-## Testing
+## Testing & CI
 
 ```bash
 make test-unit
-pytest tests/integration -v          # includes API integration tests
-pytest --cov=src --cov-report=term-missing
+pytest tests/integration -v
 ```
 
-CI runs unit tests, integration tests, then builds/pushes the **serving** image.
+GitHub Actions on `main` / `develop`:
+
+1. Install core + dev dependencies  
+2. Unit tests + coverage  
+3. Integration tests (pipeline helpers + FastAPI TestClient)  
+4. Build & push **`serving`** image to GHCR  
+
+---
+
+## Makefile cheat sheet
+
+| Target | What it does |
+|--------|----------------|
+| `make train` | Train → `models/` |
+| `make pipeline` | Full task graph + API reload attempt |
+| `make demo` | train + docker-core + reload + smoke |
+| `make docker-core` | API, MLflow, Prometheus, Grafana |
+| `make docker-full` | core + Airflow |
+| `make smoke` / `make reload-api` | API checks / hot reload |
+
+Airflow (optional):
+
+```bash
+pip install -e ".[airflow]"
+make docker-full
+# Trigger DAG with conf: {"force_retrain": true}
+```
+
+---
 
 ## Configuration
 
-Main file: `configs/config.yaml`
+Primary file: [`configs/config.yaml`](configs/config.yaml)
 
-- `model.hyperparameters` — XGBoost params (`use_label_encoder` is ignored if present)
-- `mlflow.*` — tracking URI, experiment, registered model name
+- `model.hyperparameters` — XGBoost (deprecated `use_label_encoder` is ignored)
+- `mlflow.*` — tracking URI, experiment, registry name
 - `serving.model_path` — default `models/latest_model.joblib`
-- `retraining.triggers` — schedule / data_drift / performance_drop
+- Env: `CONFIG_PATH`, `MLFLOW_TRACKING_URI`, `SERVING_BASE_URL`
 
-Environment overrides:
-
-| Variable | Description |
-|----------|-------------|
-| `CONFIG_PATH` | Path to YAML config |
-| `MLFLOW_TRACKING_URI` | MLflow tracking server |
-
-## Makefile targets
-
-| Target | Action |
-|--------|--------|
-| `make train` | Local train → `models/` |
-| `make api` | Local uvicorn |
-| `make demo` | train + docker-core + wait for health |
-| `make docker-core` | Core Compose profile |
-| `make docker-full` | Core + Airflow |
-| `make test-unit` | Unit tests |
+---
 
 ## License
 
-MIT — see `LICENSE` if present.
+MIT — see [LICENSE](LICENSE).
 
-## Acknowledgments
+## Author
 
-MLflow, Evidently, Apache Airflow, FastAPI, scikit-learn, XGBoost.
+Portfolio project by [alirezahs81](https://github.com/alirezahs81).
