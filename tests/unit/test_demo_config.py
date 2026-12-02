@@ -14,11 +14,12 @@ def test_credit_g_config_uses_the_openml_target_column(tmp_path):
     config_path = project_root / "configs" / "config.yaml"
     config = yaml.safe_load(config_path.read_text(encoding="utf-8"))
 
-    data_config = DataConfig(
+    data_values = {
         **config["data"],
-        raw_path=str(tmp_path / "raw"),
-        processed_path=str(tmp_path / "processed"),
-    )
+        "raw_path": str(tmp_path / "raw"),
+        "processed_path": str(tmp_path / "processed"),
+    }
+    data_config = DataConfig(**data_values)
     frame = pd.DataFrame(
         {
             "checking_status": ["<0", "0<=X<200"] * 20,
