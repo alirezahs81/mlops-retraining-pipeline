@@ -84,7 +84,7 @@ demo: docker-core
 	@echo "  API:        http://localhost:8000/docs"
 	@echo "  MLflow:     http://localhost:5000"
 	@echo "  Prometheus: http://localhost:9090"
-	@echo "  Grafana:    http://localhost:3000 (admin/admin)"
+	@echo "  Grafana:    http://localhost:3000 (credentials in .env)"
 
 # ===========================================
 # Testing & quality
