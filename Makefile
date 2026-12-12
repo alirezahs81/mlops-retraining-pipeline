@@ -115,7 +115,7 @@ check-demo-env:
 	@test -f .env || (echo "Missing .env — copy .env.example to .env and set unique credentials"; exit 1)
 	@! grep -q "replace-with-" .env || (echo "Replace placeholder credentials in .env before starting Docker"; exit 1)
 
-docker-build:
+docker-build: check-demo-env
 	docker compose -f docker/docker-compose.yml --profile core build
 
 docker-core: check-demo-env
