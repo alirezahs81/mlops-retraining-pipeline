@@ -126,6 +126,8 @@ make demo
 
 The demo trains the OpenML `credit-g` model in the Python 3.10 training container, records the run in MLflow, reloads the API, and fails if the prediction smoke test fails.
 
+**Local security defaults:** published service ports bind to `127.0.0.1`, and `.env` is git-ignored. Use unique credentials in `.env`; do not commit it. If a browser frontend runs on another origin, add that exact origin to `CORS_ALLOW_ORIGINS`.
+
 | Service | URL |
 |---------|-----|
 | **API Swagger** | http://localhost:8000/docs |
