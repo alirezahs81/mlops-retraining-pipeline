@@ -9,14 +9,14 @@ services:
     container_name: mlops-mlflow
     profiles: ["core", "full"]
     command: >
-      bash -c "pip install --quiet mlflow &&
+      bash -c "pip install --quiet mlflow==2.22.5 &&
                mlflow server
                --host 0.0.0.0
                --port 5000
                --backend-store-uri sqlite:////app/mlflow/mlflow.db
                --default-artifact-root /app/mlartifacts"
     ports:
-      - "5000:5000"
+      - "127.0.0.1:5000:5000"
     volumes:
       - mlflow_data:/app/mlflow
       - mlartifacts_data:/app/mlartifacts
@@ -37,7 +37,7 @@ services:
     container_name: mlops-api
     profiles: ["core", "full"]
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     volumes:
       - ../models:/app/models:ro
       - ../configs:/app/configs:ro
@@ -45,6 +45,7 @@ services:
       - MLFLOW_TRACKING_URI=http://mlflow:5000
       - CONFIG_PATH=/app/configs/config.yaml
       - PYTHONPATH=/app
+      - CORS_ALLOW_ORIGINS=${CORS_ALLOW_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000}
     depends_on:
       - mlflow
     healthcheck:
@@ -67,7 +68,7 @@ services:
     container_name: mlops-prometheus
     profiles: ["core", "full"]
     ports:
-      - "9090:9090"
+      - "127.0.0.1:9090:9090"
     volumes:
       - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - prometheus_data:/prometheus
@@ -84,14 +85,14 @@ services:
     container_name: mlops-grafana
     profiles: ["core", "full"]
     ports:
-      - "3000:3000"
+      - "127.0.0.1:3000:3000"
     volumes:
       - ./grafana/provisioning:/etc/grafana/provisioning:ro
       - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
       - grafana_data:/var/lib/grafana
     environment:
-      - GF_SECURITY_ADMIN_USER=admin
-      - GF_SECURITY_ADMIN_PASSWORD=admin
+      - GF_SECURITY_ADMIN_USER=${GRAFANA_ADMIN_USER:?Set GRAFANA_ADMIN_USER in .env}
+      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_ADMIN_PASSWORD:?Set GRAFANA_ADMIN_PASSWORD in .env}
       - GF_USERS_ALLOW_SIGN_UP=false
       - GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH=/var/lib/grafana/dashboards/mlops-api.json
     depends_on:
@@ -140,7 +141,7 @@ services:
     profiles: ["full"]
     command: airflow webserver --port 8080
     ports:
-      - "8081:8080"
+      - "127.0.0.1:8081:8080"
     volumes:
       - ../src:/app/src
       - ../configs:/app/configs
@@ -167,13 +168,13 @@ services:
     container_name: mlops-postgres
     profiles: ["production"]
     environment:
-      - POSTGRES_USER=airflow
-      - POSTGRES_PASSWORD=airflow
-      - POSTGRES_DB=airflow
+      - POSTGRES_USER=${POSTGRES_USER:?Set POSTGRES_USER in .env}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      - POSTGRES_DB=${POSTGRES_DB:-airflow}
     volumes:
       - postgres_data:/var/lib/postgresql/data
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     networks:
       - mlops-network
 
@@ -183,13 +184,13 @@ services:
     profiles: ["production"]
     command: server /data --console-address ":9001"
     ports:
-      - "9000:9000"
-      - "9001:9001"
+      - "127.0.0.1:9000:9000"
+      - "127.0.0.1:9001:9001"
     volumes:
       - minio_data:/data
     environment:
-      - MINIO_ROOT_USER=minioadmin
-      - MINIO_ROOT_PASSWORD=minioadmin
+      - MINIO_ROOT_USER=${MINIO_ROOT_USER:?Set MINIO_ROOT_USER in .env}
+      - MINIO_ROOT_PASSWORD=${MINIO_ROOT_PASSWORD:?Set MINIO_ROOT_PASSWORD in .env}
     networks:
       - mlops-network
 
