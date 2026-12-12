@@ -9,7 +9,7 @@ services:
     container_name: mlops-mlflow
     profiles: ["core", "full", "training"]
     command: >
-      bash -c "pip install --quiet "mlflow==2.22.4" &&
+      bash -c "pip install --quiet mlflow==2.22.4 &&
                mlflow server
                --host 0.0.0.0
                --port 5000
