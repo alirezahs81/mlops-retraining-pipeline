@@ -32,7 +32,7 @@ RUN pip install --upgrade pip && \
       "xgboost>=2.0.0" \
       "pandas>=2.0.0,<3" \
       "numpy>=1.24.0,<3" \
-      "mlflow==2.22.4" \
+      "mlflow==2.22.5" \
       "fastapi>=0.104.0" \
       "uvicorn[standard]>=0.24.0" \
       "pydantic>=2.5.0" \
