@@ -35,13 +35,13 @@ Many ML demos stop at `model.fit()`. In production you need:
 
 ## Screenshots
 
-After `make demo`, capture these for the README (see [docs/PORTFOLIO.md](docs/PORTFOLIO.md)):
+After the PowerShell demo or `make demo`, capture these for the README (see [docs/PORTFOLIO.md](docs/PORTFOLIO.md)):
 
 | What to show | URL |
 |--------------|-----|
 | OpenAPI / Swagger | http://localhost:8000/docs |
 | Model metadata | http://localhost:8000/model/info |
-| Grafana API dashboard | http://localhost:3000 (`admin` / `admin`) |
+| Grafana API dashboard | http://localhost:3000 (credentials configured in `.env`) |
 | MLflow experiment | http://localhost:5000 |
 
 Once saved under `docs/images/`, they render like:
@@ -96,16 +96,26 @@ Once saved under `docs/images/`, they render like:
 
 **Prerequisites:** Python 3.10+, Docker, Git.
 
+First, create a local environment file and replace the example credentials with unique values:
+
 ```bash
-git clone https://github.com/alirezahs81/mlops-retraining-pipeline.git
-cd mlops-retraining-pipeline
+cp .env.example .env
+# Edit .env and set unique passwords before starting the stack.
+```
 
-python -m venv .venv && source .venv/bin/activate
-pip install -e ".[dev]"
+**Windows PowerShell** (no Make/Git Bash required):
 
-# Train model → start API + MLflow + Prometheus + Grafana → smoke test
+```powershell
+.scriptsdemo.ps1
+```
+
+**Linux / macOS**:
+
+```bash
 make demo
 ```
+
+The demo trains the OpenML `credit-g` model in the Python 3.10 training container, records the run in MLflow, reloads the API, and fails if the prediction smoke test fails.
 
 | Service | URL |
 |---------|-----|
@@ -114,7 +124,7 @@ make demo
 | Model info | http://localhost:8000/model/info |
 | MLflow | http://localhost:5000 |
 | Prometheus | http://localhost:9090 |
-| Grafana (`admin` / `admin`) | http://localhost:3000 |
+| Grafana (credentials from `.env`) | http://localhost:3000 |
 
 Without Docker:
 
