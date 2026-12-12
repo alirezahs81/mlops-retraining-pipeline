@@ -98,6 +98,15 @@ Once saved under `docs/images/`, they render like:
 
 First, create a local environment file and replace the example credentials with unique values:
 
+**Windows PowerShell**:
+
+```powershell
+Copy-Item .env.example .env
+notepad .env
+```
+
+**Linux / macOS**:
+
 ```bash
 cp .env.example .env
 # Edit .env and set unique passwords before starting the stack.
