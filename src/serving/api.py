@@ -4,6 +4,7 @@ FastAPI model serving application.
 from contextlib import asynccontextmanager
 from typing import Dict, Any, List, Optional
 import json
+import os
 import time
 from pathlib import Path
 
@@ -204,12 +205,23 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+# Browser origins are explicitly allow-listed. Set CORS_ALLOW_ORIGINS as a
+# comma-separated list when deploying a separate frontend.
+cors_origins = [
+    origin.strip()
+    for origin in os.getenv(
+        "CORS_ALLOW_ORIGINS",
+        "http://localhost:3000,http://127.0.0.1:3000",
+    ).split(",")
+    if origin.strip()
+]
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=cors_origins,
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type"],
 )
 
 
