@@ -106,7 +106,7 @@ cp .env.example .env
 **Windows PowerShell** (no Make/Git Bash required):
 
 ```powershell
-..\\scripts\\demo.ps1
+.\scripts\demo.ps1
 ```
 
 **Linux / macOS**:
