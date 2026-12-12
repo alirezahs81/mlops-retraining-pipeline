@@ -46,6 +46,22 @@ try {
         throw "MLflow did not become healthy within $MlflowTimeoutSeconds seconds. Inspect: docker compose -f $ComposeFile logs mlflow"
     }
 
+    Write-Host "Waiting for the API container..." -ForegroundColor Cyan
+    $apiDeadline = (Get-Date).AddSeconds(120)
+    $apiReady = $false
+    while ((Get-Date) -lt $apiDeadline) {
+        try {
+            $null = Invoke-RestMethod -Uri "http://localhost:8000/health" -TimeoutSec 5
+            $apiReady = $true
+            break
+        } catch {
+            Start-Sleep -Seconds 4
+        }
+    }
+    if (-not $apiReady) {
+        throw "API did not become reachable. Inspect: docker compose -f $ComposeFile logs api"
+    }
+
     Write-Host "Training credit-g model in the Python 3.10 container..." -ForegroundColor Cyan
     Invoke-Compose @("--profile", "training", "run", "--build", "--rm", "trainer")
 
