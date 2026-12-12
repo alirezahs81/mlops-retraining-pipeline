@@ -58,8 +58,7 @@ api:
 
 reload-api:
 	@echo "Reloading model on $${SERVING_BASE_URL:-http://localhost:8000} ..."
-	@curl -sf -X POST "$${SERVING_BASE_URL:-http://localhost:8000}/model/reload" \
-		-H "Content-Type: application/json" | (command -v python3 >/dev/null && python3 -m json.tool || cat)
+	@curl -sf -X POST "${SERVING_BASE_URL:-http://localhost:8000}/model/reload" -H "Content-Type: application/json"
 	@echo ""
 
 smoke:
@@ -76,10 +75,10 @@ demo: docker-core
 	@docker compose -f docker/docker-compose.yml --profile training run --build --rm trainer
 	@echo ""
 	@echo "Reloading API with freshly trained model..."
-	@$(MAKE) reload-api || echo "reload-api failed (API may still be starting)"
+	@$(MAKE) reload-api
 	@echo ""
 	@echo "Running API smoke test..."
-	@bash scripts/smoke_api.sh http://localhost:8000 || true
+	@bash scripts/smoke_api.sh http://localhost:8000
 	@echo ""
 	@echo "Core stack is up:"
 	@echo "  API:        http://localhost:8000/docs"
@@ -122,7 +121,7 @@ docker-core:
 	@for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do \
 		curl -sf http://localhost:8000/health && echo && break || sleep 4; \
 	done
-	@curl -s http://localhost:8000/health || echo "API not healthy yet — check: make docker-logs"
+	@curl -sf http://localhost:8000/health >/dev/null || (echo "API did not become reachable — check: make docker-logs"; exit 1)
 	@echo ""
 
 docker-full:
