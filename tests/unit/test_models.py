@@ -7,6 +7,7 @@ import numpy as np
 from unittest.mock import Mock, patch, MagicMock
 
 from src.models.trainer import ModelTrainer
+from src.features.engineering import FeatureEngineer
 from src.models.evaluator import ModelEvaluator
 from src.models.registry import ModelRegistry
 
@@ -68,7 +69,7 @@ class TestModelTrainer:
         X_train = sample_data.drop(columns=["target"]).iloc[:800]
         y_train = sample_data["target"].iloc[:800]
 
-        fe = trainer.feature_engineer
+        fe = FeatureEngineer(mock_config)
         X_transformed = fe.fit_transform(X_train, y_train)
         y_transformed = fe.transform_target(y_train)
 
@@ -116,8 +117,7 @@ class TestModelEvaluator:
         assert "test_accuracy" in metrics
         assert "test_roc_auc" not in metrics
 
-    @patch("src.models.evaluator.plt")
-    def test_create_visualizations(self, mock_plt, mock_config, trained_model, sample_data):
+    def test_create_visualizations(self, mock_config, trained_model, sample_data, tmp_path):
         """Test visualization creation."""
         evaluator = ModelEvaluator(mock_config)
 
@@ -126,11 +126,7 @@ class TestModelEvaluator:
         X_test = sample_data.drop(columns=["target"]).iloc[800:]
         y_test = sample_data["target"].iloc[800:]
 
-        # Mock plt to avoid showing plots
-        mock_fig = MagicMock()
-        mock_plt.figure.return_value = mock_fig
-        mock_plt.subplots.return_value = (mock_fig, [MagicMock(), MagicMock()])
-
+        evaluator.reports_path = tmp_path
         results = evaluator.evaluate(model, fe, X_test, y_test, "test")
 
         assert "metrics" in results
