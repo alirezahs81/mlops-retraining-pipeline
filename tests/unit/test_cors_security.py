@@ -11,5 +11,5 @@ def test_cors_does_not_allow_wildcard_origins():
     )
 
     assert "*" not in cors_middleware.kwargs["allow_origins"]
-    assert cors_middleware.options["allow_credentials"] is True
-    assert cors_middleware.options["allow_methods"] == ["GET", "POST", "OPTIONS"]
+    assert cors_middleware.kwargs["allow_credentials"] is True
+    assert cors_middleware.kwargs["allow_methods"] == ["GET", "POST", "OPTIONS"]
