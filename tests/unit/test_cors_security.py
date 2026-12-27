@@ -10,6 +10,6 @@ def test_cors_does_not_allow_wildcard_origins():
         if middleware.cls.__name__ == "CORSMiddleware"
     )
 
-    assert "*" not in cors_middleware.options["allow_origins"]
+    assert "*" not in cors_middleware.kwargs["allow_origins"]
     assert cors_middleware.options["allow_credentials"] is True
     assert cors_middleware.options["allow_methods"] == ["GET", "POST", "OPTIONS"]
