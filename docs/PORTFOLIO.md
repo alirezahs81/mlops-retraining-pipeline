@@ -1,6 +1,6 @@
 # Portfolio setup checklist
 
-Use this once so the GitHub **About** box and README look interview-ready.
+Use this once so the GitHub **About** box and README look interview-ready. The demo binds service ports to localhost and requires unique local credentials in `.env`.
 
 ## 1. Repository About (GitHub UI)
 
@@ -37,16 +37,16 @@ Optional checks:
 
 ## 2. Screenshots (recommended)
 
-After `make demo`:
+After running `scripts/demo.ps1` on Windows or `make demo` on Linux/macOS:
 
 | Capture | URL | Save as |
 |---------|-----|--------|
 | FastAPI Swagger | http://localhost:8000/docs | `docs/images/api-docs.png` |
 | Model info JSON | http://localhost:8000/model/info | `docs/images/model-info.png` |
-| Grafana dashboard | http://localhost:3000 (admin/admin) → MLOps API Serving | `docs/images/grafana.png` |
+| Grafana dashboard | http://localhost:3000 (credentials from the local `.env` file) → MLOps API Serving | `docs/images/grafana.png` |
 | MLflow run | http://localhost:5000 | `docs/images/mlflow.png` |
 
-Then in README, replace the placeholder paths under **Screenshots** with those files (commit `docs/images/*`).
+Then in README, reference only screenshots captured from a successful local run (commit `docs/images/*`). Never commit `.env` or credentials.
 
 ```bash
 mkdir -p docs/images
@@ -62,7 +62,7 @@ GitHub profile → **Customize your pins** → pin `mlops-retraining-pipeline`.
 
 ## 4. 60-second pitch
 
-> Credit-risk classification packaged as production MLOps: config-driven training with MLflow, drift-triggered retrain path, FastAPI serving with hot reload, and Prometheus/Grafana. One command (`make demo`) brings up the stack; CI builds the lean serving image.
+> Credit-risk classification packaged as production MLOps: config-driven training with MLflow, drift-triggered retrain path, FastAPI serving with hot reload, and Prometheus/Grafana. One command (`scripts/demo.ps1` on Windows or `make demo` on Linux/macOS) brings up the stack; CI validates tests, Compose configuration, and both serving/training image builds.
 
 ## 5. Design points to mention
 
