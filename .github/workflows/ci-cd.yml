@@ -44,13 +44,13 @@ jobs:
           cp .env.example .env
           sed -i 's/replace-with-[^ ]*/ci-placeholder/g' .env
           docker compose -f docker/docker-compose.yml --profile core --profile full --profile training --profile production config --quiet
-      - name: Upload coverage
-        uses: codecov/codecov-action@v4
+      - name: Archive coverage report
+        uses: actions/upload-artifact@v4
         if: always()
-        continue-on-error: true
         with:
-          files: ./coverage.xml
-          fail_ci_if_error: false
+          name: coverage-report
+          path: coverage.xml
+          if-no-files-found: ignore
 
   build-images:
     name: Build Docker images
