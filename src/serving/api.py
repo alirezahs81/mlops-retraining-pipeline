@@ -18,7 +18,6 @@ from pydantic import BaseModel, Field
 
 from src.config import get_settings
 
-
 # Prometheus metrics
 REQUEST_COUNT = Counter("mlops_requests_total", "Total requests", ["method", "endpoint", "status"])
 REQUEST_LATENCY = Histogram("mlops_request_latency_seconds", "Request latency", ["method", "endpoint"])
