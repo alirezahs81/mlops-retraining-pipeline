@@ -8,6 +8,7 @@ from pathlib import Path
 
 from src.data.ingestion import DataIngestion
 from src.data.validation import DataValidator, ValidationSeverity
+from src.config import DataConfig
 
 
 class TestDataIngestion:
@@ -106,7 +107,7 @@ class TestDataValidator:
 
     def test_check_target_distribution(self, sample_data, sample_data_imbalanced):
         """Test target distribution check."""
-        validator = DataValidator()
+        validator = DataValidator(config=DataConfig(target_column="target"))
 
         # Balanced data should pass
         result = validator.check_target_distribution(sample_data)
@@ -144,7 +145,7 @@ class TestDataValidator:
 
     def test_validate_all(self, sample_data):
         """Test running all validations."""
-        validator = DataValidator()
+        validator = DataValidator(config=DataConfig(target_column="target"))
         results = validator.validate(sample_data)
 
         assert len(results) == 6  # All 6 checks
