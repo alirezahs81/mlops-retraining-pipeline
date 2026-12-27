@@ -1,18 +1,18 @@
 """
 FastAPI model serving application.
 """
+from contextlib import asynccontextmanager
 import json
 import os
 import time
-from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi.middleware.cors import CORSMiddleware
 import joblib
 import numpy as np
 import pandas as pd
-from fastapi import FastAPI, HTTPException, Request, Response
-from fastapi.middleware.cors import CORSMiddleware
 from prometheus_client import CONTENT_TYPE_LATEST, Counter, Gauge, Histogram, generate_latest
 from pydantic import BaseModel, Field
 
@@ -304,8 +304,8 @@ async def predict(request: PredictionRequest):
             latency_ms=latency_ms,
         )
 
-    except Exception as e:
-        raise HTTPException(status_code=400, detail=f"Prediction failed: {str(e)}")
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=f"Prediction failed: {exc}") from exc
 
 
 @app.post("/predict/batch", response_model=BatchPredictionResponse)
@@ -356,8 +356,8 @@ async def predict_batch(request: BatchPredictionRequest):
             total_latency_ms=total_latency_ms,
         )
 
-    except Exception as e:
-        raise HTTPException(status_code=400, detail=f"Batch prediction failed: {str(e)}")
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=f"Batch prediction failed: {exc}") from exc
 
 
 @app.post("/model/reload")
@@ -365,8 +365,8 @@ async def reload_model():
     try:
         load_model_artifacts()
         return {"status": "success", "model_version": model_metadata.get("model_version")}
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Reload failed: {str(e)}")
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Reload failed: {exc}") from exc
 
 
 @app.get("/metrics")
