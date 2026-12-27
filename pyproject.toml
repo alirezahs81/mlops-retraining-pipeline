@@ -89,7 +89,7 @@ line-length = 100
 target-version = "py310"
 lint.select = ["E", "F", "W", "I", "B", "C4"]
 lint.ignore = ["E501", "B008"]
-per-file-ignores = { "tests/*" = ["S101", "S106"] }
+lint.per-file-ignores = { "tests/*" = ["S101", "S106"] }
 
 [tool.black]
 line-length = 100
