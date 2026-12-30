@@ -246,10 +246,25 @@ async def metrics_middleware(request: Request, call_next):
 
 @app.get("/health", response_model=HealthResponse)
 async def health_check():
+    """Liveness probe: the API process is responsive, even before a model is loaded."""
     return HealthResponse(
-        status="healthy" if model is not None else "unhealthy",
+        status="healthy",
         model_version=model_metadata.get("model_version", "unknown"),
         model_loaded=model is not None,
+        uptime_seconds=time.time() - start_time,
+    )
+
+
+@app.get("/ready", response_model=HealthResponse)
+async def readiness_check():
+    """Readiness probe: report unavailable until a model can serve predictions."""
+    if model is None or feature_engineer is None:
+        raise HTTPException(status_code=503, detail="Model not loaded")
+
+    return HealthResponse(
+        status="ready",
+        model_version=model_metadata.get("model_version", "unknown"),
+        model_loaded=True,
         uptime_seconds=time.time() - start_time,
     )
 
@@ -380,6 +395,7 @@ async def root():
         "version": "0.1.0",
         "docs": "/docs",
         "health": "/health",
+        "readiness": "/ready",
         "model_info": "/model/info",
     }
 
