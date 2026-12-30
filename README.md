@@ -131,7 +131,8 @@ The demo trains the OpenML `credit-g` model in the Python 3.10 training containe
 | Service | URL |
 |---------|-----|
 | **API Swagger** | http://localhost:8000/docs |
-| Health | http://localhost:8000/health |
+| Health (liveness) | http://localhost:8000/health |
+| Readiness (model loaded) | http://localhost:8000/ready |
 | Model info | http://localhost:8000/model/info |
 | MLflow | http://localhost:5000 |
 | Prometheus | http://localhost:9090 |
@@ -185,7 +186,8 @@ mlops-retraining-pipeline/
 
 | Method | Path | Purpose |
 |--------|------|--------|
-| GET | `/health` | Liveness + model loaded |
+| GET | `/health` | Liveness probe; API process is responsive |
+| GET | `/ready` | Readiness probe; returns 503 until model and preprocessor are loaded |
 | GET | `/model/info` | Version, features, metrics |
 | POST | `/predict` | Single prediction |
 | POST | `/predict/batch` | Batch (≤1000) |
