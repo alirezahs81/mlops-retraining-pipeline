@@ -7,16 +7,16 @@ import pandas as pd
 import numpy as np
 import json
 
-from evidently.legacy.report import Report
-from evidently.legacy.metric_preset import DataDriftPreset, TargetDriftPreset, DataQualityPreset
-from evidently.legacy.metrics import (
+from evidently.report import Report
+from evidently.metric_preset import DataDriftPreset, TargetDriftPreset, DataQualityPreset
+from evidently.metrics import (
     DatasetDriftMetric,
     DatasetMissingValuesMetric,
     ColumnDriftMetric,
     ColumnSummaryMetric,
 )
-from evidently.legacy.test_suite import TestSuite
-from evidently.legacy.tests import (
+from evidently.test_suite import TestSuite
+from evidently.tests import (
     TestNumberOfDriftedColumns,
     TestShareOfDriftedColumns,
     TestColumnDrift,

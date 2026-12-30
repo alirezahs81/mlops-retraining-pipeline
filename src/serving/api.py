@@ -1,22 +1,22 @@
 """
 FastAPI model serving application.
 """
-from contextlib import asynccontextmanager
-from typing import Dict, Any, List, Optional
 import json
+import os
 import time
+from contextlib import asynccontextmanager
 from pathlib import Path
+from typing import Any, Dict, List, Optional
 
-from fastapi import FastAPI, HTTPException, Request, Response
-from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel, Field
 import joblib
 import numpy as np
 import pandas as pd
-from prometheus_client import Counter, Histogram, Gauge, generate_latest, CONTENT_TYPE_LATEST
+from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi.middleware.cors import CORSMiddleware
+from prometheus_client import CONTENT_TYPE_LATEST, Counter, Gauge, Histogram, generate_latest
+from pydantic import BaseModel, Field
 
 from src.config import get_settings
-
 
 # Prometheus metrics
 REQUEST_COUNT = Counter("mlops_requests_total", "Total requests", ["method", "endpoint", "status"])
@@ -204,12 +204,23 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+# Browser origins are explicitly allow-listed. Set CORS_ALLOW_ORIGINS as a
+# comma-separated list when deploying a separate frontend.
+cors_origins = [
+    origin.strip()
+    for origin in os.getenv(
+        "CORS_ALLOW_ORIGINS",
+        "http://localhost:3000,http://127.0.0.1:3000",
+    ).split(",")
+    if origin.strip()
+]
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=cors_origins,
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type"],
 )
 
 
@@ -235,10 +246,25 @@ async def metrics_middleware(request: Request, call_next):
 
 @app.get("/health", response_model=HealthResponse)
 async def health_check():
+    """Liveness probe: the API process is responsive, even before a model is loaded."""
     return HealthResponse(
-        status="healthy" if model is not None else "unhealthy",
+        status="healthy",
         model_version=model_metadata.get("model_version", "unknown"),
         model_loaded=model is not None,
+        uptime_seconds=time.time() - start_time,
+    )
+
+
+@app.get("/ready", response_model=HealthResponse)
+async def readiness_check():
+    """Readiness probe: report unavailable until a model can serve predictions."""
+    if model is None or feature_engineer is None:
+        raise HTTPException(status_code=503, detail="Model not loaded")
+
+    return HealthResponse(
+        status="ready",
+        model_version=model_metadata.get("model_version", "unknown"),
+        model_loaded=True,
         uptime_seconds=time.time() - start_time,
     )
 
@@ -292,8 +318,8 @@ async def predict(request: PredictionRequest):
             latency_ms=latency_ms,
         )
 
-    except Exception as e:
-        raise HTTPException(status_code=400, detail=f"Prediction failed: {str(e)}")
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=f"Prediction failed: {exc}") from exc
 
 
 @app.post("/predict/batch", response_model=BatchPredictionResponse)
@@ -344,8 +370,8 @@ async def predict_batch(request: BatchPredictionRequest):
             total_latency_ms=total_latency_ms,
         )
 
-    except Exception as e:
-        raise HTTPException(status_code=400, detail=f"Batch prediction failed: {str(e)}")
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=f"Batch prediction failed: {exc}") from exc
 
 
 @app.post("/model/reload")
@@ -353,8 +379,8 @@ async def reload_model():
     try:
         load_model_artifacts()
         return {"status": "success", "model_version": model_metadata.get("model_version")}
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Reload failed: {str(e)}")
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Reload failed: {exc}") from exc
 
 
 @app.get("/metrics")
@@ -369,6 +395,7 @@ async def root():
         "version": "0.1.0",
         "docs": "/docs",
         "health": "/health",
+        "readiness": "/ready",
         "model_info": "/model/info",
     }
 

@@ -2,7 +2,7 @@
 
 .PHONY: help install install-dev test test-unit test-integration lint format type-check clean \
 	docker-build docker-core docker-full docker-down docker-logs demo train api smoke \
-	pipeline reload-api
+	pipeline reload-api check-demo-env
 
 help:
 	@echo "MLOps Retraining Pipeline"
@@ -58,8 +58,7 @@ api:
 
 reload-api:
 	@echo "Reloading model on $${SERVING_BASE_URL:-http://localhost:8000} ..."
-	@curl -sf -X POST "$${SERVING_BASE_URL:-http://localhost:8000}/model/reload" \
-		-H "Content-Type: application/json" | (command -v python3 >/dev/null && python3 -m json.tool || cat)
+	@curl -sf -X POST "${SERVING_BASE_URL:-http://localhost:8000}/model/reload" -H "Content-Type: application/json"
 	@echo ""
 
 smoke:
@@ -68,24 +67,24 @@ smoke:
 # Train, start core stack, hot-reload API with new artifacts, smoke-test
 demo: docker-core
 	@echo "Waiting for MLflow tracking server..."
-	@for i in 1 2 3 4 5 6 7 8 9 10 11 12; do \\
-		curl -sf http://localhost:5000/health && echo && break || sleep 5; \\
+	@for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32 33 34 35 36; do \
+		curl -sf http://localhost:5000/health && echo && break || sleep 5; \
 	done
 	@curl -sf http://localhost:5000/health >/dev/null || (echo "MLflow is not healthy — check: make docker-logs"; exit 1)
-	@echo "Training model and logging the run to the Docker MLflow server..."
-	@MLFLOW__TRACKING_URI=http://localhost:5000 $(MAKE) train
+	@echo "Training model in the Python 3.10 Docker training image..."
+	@docker compose -f docker/docker-compose.yml --profile training run --build --rm trainer
 	@echo ""
 	@echo "Reloading API with freshly trained model..."
-	@$(MAKE) reload-api || echo "reload-api failed (API may still be starting)"
+	@$(MAKE) reload-api
 	@echo ""
 	@echo "Running API smoke test..."
-	@bash scripts/smoke_api.sh http://localhost:8000 || true
+	@bash scripts/smoke_api.sh http://localhost:8000
 	@echo ""
 	@echo "Core stack is up:"
 	@echo "  API:        http://localhost:8000/docs"
 	@echo "  MLflow:     http://localhost:5000"
 	@echo "  Prometheus: http://localhost:9090"
-	@echo "  Grafana:    http://localhost:3000 (admin/admin)"
+	@echo "  Grafana:    http://localhost:3000 (credentials in .env)"
 
 # ===========================================
 # Testing & quality
@@ -112,20 +111,24 @@ type-check:
 # ===========================================
 # Docker
 # ===========================================
-docker-build:
+check-demo-env:
+	@test -f .env || (echo "Missing .env — copy .env.example to .env and set unique credentials"; exit 1)
+	@! grep -q "replace-with-" .env || (echo "Replace placeholder credentials in .env before starting Docker"; exit 1)
+
+docker-build: check-demo-env
 	docker compose -f docker/docker-compose.yml --profile core build
 
-docker-core:
+docker-core: check-demo-env
 	mkdir -p models logs data/raw data/processed
 	docker compose -f docker/docker-compose.yml --profile core up -d --build
 	@echo "Waiting for API health..."
 	@for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do \
 		curl -sf http://localhost:8000/health && echo && break || sleep 4; \
 	done
-	@curl -s http://localhost:8000/health || echo "API not healthy yet — check: make docker-logs"
+	@curl -sf http://localhost:8000/health >/dev/null || (echo "API did not become reachable — check: make docker-logs"; exit 1)
 	@echo ""
 
-docker-full:
+docker-full: check-demo-env
 	mkdir -p models logs data/raw data/processed
 	docker compose -f docker/docker-compose.yml --profile full up -d --build
 

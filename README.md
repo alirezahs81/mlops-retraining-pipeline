@@ -35,13 +35,13 @@ Many ML demos stop at `model.fit()`. In production you need:
 
 ## Screenshots
 
-After `make demo`, capture these for the README (see [docs/PORTFOLIO.md](docs/PORTFOLIO.md)):
+After the PowerShell demo or `make demo`, capture these for the README (see [docs/PORTFOLIO.md](docs/PORTFOLIO.md)):
 
 | What to show | URL |
 |--------------|-----|
 | OpenAPI / Swagger | http://localhost:8000/docs |
 | Model metadata | http://localhost:8000/model/info |
-| Grafana API dashboard | http://localhost:3000 (`admin` / `admin`) |
+| Grafana API dashboard | http://localhost:3000 (credentials configured in `.env`) |
 | MLflow experiment | http://localhost:5000 |
 
 Once saved under `docs/images/`, they render like:
@@ -96,25 +96,47 @@ Once saved under `docs/images/`, they render like:
 
 **Prerequisites:** Python 3.10+, Docker, Git.
 
+First, create a local environment file and replace the example credentials with unique values:
+
+**Windows PowerShell**:
+
+```powershell
+Copy-Item .env.example .env
+notepad .env
+```
+
+**Linux / macOS**:
+
 ```bash
-git clone https://github.com/alirezahs81/mlops-retraining-pipeline.git
-cd mlops-retraining-pipeline
+cp .env.example .env
+# Edit .env and set unique passwords before starting the stack.
+```
 
-python -m venv .venv && source .venv/bin/activate
-pip install -e ".[dev]"
+**Windows PowerShell** (no Make/Git Bash required):
 
-# Train model → start API + MLflow + Prometheus + Grafana → smoke test
+```powershell
+.\scripts\demo.ps1
+```
+
+**Linux / macOS**:
+
+```bash
 make demo
 ```
+
+The demo trains the OpenML `credit-g` model in the Python 3.10 training container, records the run in MLflow, reloads the API, and fails if the prediction smoke test fails.
+
+**Local security defaults:** published service ports bind to `127.0.0.1`, and `.env` is git-ignored. Use unique credentials in `.env`; do not commit it. If a browser frontend runs on another origin, add that exact origin to `CORS_ALLOW_ORIGINS`.
 
 | Service | URL |
 |---------|-----|
 | **API Swagger** | http://localhost:8000/docs |
-| Health | http://localhost:8000/health |
+| Health (liveness) | http://localhost:8000/health |
+| Readiness (model loaded) | http://localhost:8000/ready |
 | Model info | http://localhost:8000/model/info |
 | MLflow | http://localhost:5000 |
 | Prometheus | http://localhost:9090 |
-| Grafana (`admin` / `admin`) | http://localhost:3000 |
+| Grafana (credentials from `.env`) | http://localhost:3000 |
 
 Without Docker:
 
@@ -164,7 +186,8 @@ mlops-retraining-pipeline/
 
 | Method | Path | Purpose |
 |--------|------|--------|
-| GET | `/health` | Liveness + model loaded |
+| GET | `/health` | Liveness probe; API process is responsive |
+| GET | `/ready` | Readiness probe; returns 503 until model and preprocessor are loaded |
 | GET | `/model/info` | Version, features, metrics |
 | POST | `/predict` | Single prediction |
 | POST | `/predict/batch` | Batch (≤1000) |

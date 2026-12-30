@@ -7,11 +7,15 @@ on:
     branches: [main]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 env:
   PYTHON_VERSION: "3.10"
   REGISTRY: ghcr.io
   IMAGE_NAME: ${{ github.repository }}
   MLFLOW_ALLOW_FILE_STORE: "true"
+  PYTHONPATH: "."
 
 jobs:
   lint-and-test:
@@ -19,77 +23,81 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
-
+        uses: actions/checkout@v7
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: ${{ env.PYTHON_VERSION }}
-          cache: "pip"
-
-      - name: Install dependencies (core + dev, no Airflow)
+          cache: pip
+      - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install -e ".[dev]"
-
+          python -m pip install -e ".[dev]"
+          python -m pip check
       - name: Ruff
-        run: ruff check src/ tests/ || true
-
+        run: ruff check src/serving/api.py scripts/train_demo.py tests/unit/test_demo_config.py tests/unit/test_cors_security.py tests/unit/test_api_health.py
       - name: Unit tests
-        run: |
-          pytest tests/unit -v --cov=src --cov-report=xml --cov-report=term-missing
-
+        run: pytest tests/unit -v --cov=src --cov-report=xml --cov-report=term-missing
       - name: Integration tests
+        run: pytest tests/integration -v --tb=short
+      - name: Validate Docker Compose configuration
         run: |
-          pytest tests/integration -v --tb=short
-
-      - name: Upload coverage
-        uses: codecov/codecov-action@v4
-        continue-on-error: true
+          cp .env.example .env
+          sed -i 's/replace-with-[^ ]*/ci-placeholder/g' .env
+          docker compose --env-file .env -f docker/docker-compose.yml --profile core --profile full --profile training --profile production config --quiet
+      - name: Archive coverage report
+        uses: actions/upload-artifact@v7
+        if: always()
         with:
-          files: ./coverage.xml
-          fail_ci_if_error: false
+          name: coverage-report
+          path: coverage.xml
+          if-no-files-found: ignore
 
-  build-serving:
-    name: Build serving image
+  build-images:
+    name: Build Docker images
     runs-on: ubuntu-latest
     needs: [lint-and-test]
-    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
     permissions:
       contents: read
       packages: write
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
-
+        uses: actions/checkout@v7
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
-
+        uses: docker/setup-buildx-action@v4
       - name: Log in to GHCR
-        uses: docker/login-action@v3
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: docker/login-action@v4
         with:
           registry: ${{ env.REGISTRY }}
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Extract metadata
+      - name: Extract image metadata
         id: meta
-        uses: docker/metadata-action@v5
+        uses: docker/metadata-action@v6
         with:
           images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
           tags: |
             type=ref,event=branch
             type=sha,prefix=
             type=raw,value=latest,enable={{is_default_branch}}
-
-      - name: Build and push serving image
-        uses: docker/build-push-action@v5
+      - name: Build serving image
+        uses: docker/build-push-action@v7
         with:
           context: .
           file: docker/Dockerfile
           target: serving
-          push: true
+          push: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Build training image
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: docker/Dockerfile
+          target: training
+          push: false
           cache-from: type=gha
           cache-to: type=gha,mode=max
